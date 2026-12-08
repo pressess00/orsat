@@ -104,6 +104,7 @@ textarea.in{min-height:70px;resize:vertical}
 .note button{background:none;border:0;color:inherit;text-decoration:underline;font-size:13px;padding:4px}
 .bk{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);border-left:4px solid var(--brick);border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:14px}
 .bk button{font:inherit;font-weight:600;border:0;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 12px}
+.lrow{display:flex;gap:8px;margin:0 0 8px}.lrow .in{flex:1}.lrow.gone .in{text-decoration:line-through;opacity:.45}.lnote{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -114,7 +115,7 @@ textarea.in{min-height:70px;resize:vertical}
   </header>
   <main id="main"></main>
   <p class="note">Dane są tylko w tym telefonie – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
-  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button></p>
+  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Działy i sprawy</button></p>
   <input type="file" id="rsIn" accept=".json,application/json" hidden>
 </div>
 
@@ -127,9 +128,13 @@ textarea.in{min-height:70px;resize:vertical}
 
 <script>
 {
-const DEPTS=['Maintenance','Technology','Production'];
+const LKEY='orsat-listy';
+const loadL=()=>{try{const o=JSON.parse(localStorage.getItem(LKEY));if(o&&Array.isArray(o.depts)&&Array.isArray(o.cats))return o}catch(e){}return null};
+const L0=loadL();
+let DEPTS=L0?L0.depts:['Maintenance','Technology','Production'];
 const MODES={checklist:'Checklista',lop:'LOP',personal:'Personalne'};
-const CATS=['Rekrutacja','Szkolenie / uprawnienie','Badania','Urlop / nieobecność','Rozmowa / ocena'];
+let CATS=L0?L0.cats:['Rekrutacja','Szkolenie / uprawnienie','Badania','Urlop / nieobecność','Rozmowa / ocena'];
+const saveL=()=>{try{localStorage.setItem(LKEY,JSON.stringify({depts:DEPTS,cats:CATS}))}catch(e){}};
 const KEY='orsat-lokalnie';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -249,7 +254,7 @@ const ICON={dzis:'<path d="M4 6h16M4 12h10M4 18h7" stroke="currentColor" stroke-
   personal:'<circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6" stroke="currentColor" stroke-width="2" fill="none"/>'};
 function render(){
   $('today').textContent=new Date().toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'});
-  $('depts').innerHTML=[['all','Wszystkie'],...DEPTS.map(d=>[d,d])].map(([k,l])=>'<button class="chip" data-d="'+k+'" aria-pressed="'+(dept===k)+'">'+l+'</button>').join('');
+  $('depts').innerHTML=[['all','Wszystkie'],...DEPTS.map(d=>[d,d])].map(([k,l])=>'<button class="chip" data-d="'+esc(k)+'" aria-pressed="'+(dept===k)+'">'+esc(l)+'</button>').join('');
   const badge=items.filter(i=>!i.done&&(inbox(i)||late(i))).length;
   $('nav').innerHTML=[['dzis','Na dziś'],['checklist','Checklista'],['lop','LOP'],['personal','Personalne']].map(([k,l])=>
     '<button data-v="'+k+'"'+(view===k?' aria-current="page"':'')+'><svg viewBox="0 0 24 24">'+ICON[k]+'</svg>'+l+(k==='dzis'&&badge?'<span class="bd">'+badge+'</span>':'')+'</button>').join('');
@@ -262,7 +267,7 @@ const logIt=(i,m)=>{i.log.unshift({t:nowISO(),m});i.touched=nowISO()};
 const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(20)}catch(e){}};
 let snackT=0;
 function snack(msg,undo){$('snackT').textContent=msg;$('snack').hidden=false;clearTimeout(snackT);
-  $('snackU').onclick=()=>{undo();$('snack').hidden=true;save();render()};snackT=setTimeout(()=>$('snack').hidden=true,5000)}
+  $('snackU').hidden=!undo;$('snackU').onclick=()=>{undo();$('snack').hidden=true;save();render()};snackT=setTimeout(()=>$('snack').hidden=true,5000)}
 function toggleDone(id){const i=byId(id);if(!i)return;const before=JSON.stringify(items);
   i.done=!i.done;i.doneAt=i.done?nowISO():'';logIt(i,i.done?'Zamknięto':'Otwarto ponownie');
   if(i.done&&i.repeat){const base=i.due&&diff(i.due)>0?i.due:TODAY;const n={...i,id:uid(),done:false,doneAt:'',due:add(base,i.repeat==='d'?1:7),moves:0,created:nowISO(),log:[{t:nowISO(),m:'Utworzono (powtarzalne)'}]};items.push(n)}
@@ -285,8 +290,8 @@ function drawSheet(ex){
   $('sheet').innerHTML='<div class="grab"></div><h3>'+(ex?'Punkt':'Nowy punkt')+'</h3><form id="form">'+
     (ex?'':'<label>Gdzie</label>'+seg('mode',Object.entries(MODES),d.mode))+
     '<label for="f-title">'+(d.mode==='personal'?'Pracownik / kandydat':'Co trzeba zrobić')+'</label><textarea class="in" id="f-title" required>'+esc(d.title)+'</textarea>'+
-    (d.mode==='personal'?'<div class="two"><div><label for="f-cat">Sprawa</label><select class="in" id="f-cat">'+CATS.map(c=>'<option'+(c===d.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></div><div><label for="f-valid">Ważne do</label><input class="in" type="date" id="f-valid" value="'+esc(d.valid)+'"></div></div>':'')+
-    '<label>Dział</label>'+seg('dept',[...DEPTS.map(x=>[x,x]),['','Później']],d.dept)+
+    (d.mode==='personal'?'<div class="two"><div><label for="f-cat">Sprawa</label><select class="in" id="f-cat">'+[...new Set([...CATS,d.cat].filter(Boolean))].map(c=>'<option'+(c===d.cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div><div><label for="f-valid">Ważne do</label><input class="in" type="date" id="f-valid" value="'+esc(d.valid)+'"></div></div>':'')+
+    '<label>Dział</label>'+seg('dept',[...[...new Set([...DEPTS,d.dept].filter(Boolean))].map(x=>[x,esc(x)]),['','Później']],d.dept)+
     '<label for="f-owner">Kto odpowiada</label><input class="in" id="f-owner" list="owners" value="'+esc(d.owner)+'" placeholder="Później">'+
     '<datalist id="owners">'+owners.map(o=>'<option value="'+esc(o)+'">').join('')+'</datalist>'+
     '<label for="f-mail">Mail osoby (do maila i późniejszego importu)</label><input class="in" type="email" id="f-mail" inputmode="email" autocapitalize="off" value="'+esc(d.mail)+'" placeholder="imie.nazwisko@firma.pl">'+
@@ -364,10 +369,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='reset'){const before=items;items=items.concat(seed());save();render();snack('Dodano przykładowe dane',()=>{items=before;save()})}
   else if(b.id==='xls')exportXlsx();
   else if(b.id==='bk'||b.id==='bkNow')backup();
+  else if(b.id==='lists')listsSheet();
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
-    const before=items;items=a;save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii ORSAT',null)}};r.readAsText(f)});
+    const before=items;items=a;if(Array.isArray(o.depts)&&Array.isArray(o.cats)){DEPTS=o.depts;CATS=o.cats;saveL()}save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii ORSAT',null)}};r.readAsText(f)});
 function download(blob,name){
   try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(()=>{});return}}catch(e){}
   download0(blob,name)}
@@ -419,6 +425,25 @@ addEventListener('pointerup',()=>{if(!sw)return;const s=sw;sw=null;
   else{s.c.style.transform='';setTimeout(()=>{s.c.style.transition='';delete s.r.dataset.dir},170)}});
 addEventListener('pointercancel',()=>{if(sw){sw.c.style.transform='';sw=null}});
 
+// --- działy i sprawy (edytowalne) ---
+function listsSheet(){const box=(k,title,arr,ph)=>'<label>'+title+'</label><div class="lst" data-l="'+k+'">'+arr.map(x=>
+    '<div class="lrow"><input class="in" data-orig="'+esc(x)+'" value="'+esc(x)+'"><button type="button" class="btn" data-ldel>Usuń</button></div>').join('')+
+    '<div class="lrow"><input class="in" data-new placeholder="'+ph+'"><button type="button" class="btn" data-ladd>Dodaj</button></div></div>';
+  draft=null;$('sheet').dataset.id='';
+  $('sheet').innerHTML='<div class="grab"></div><h3>Działy i sprawy</h3>'+box('depts','Działy',DEPTS,'Nowy dział')+box('cats','Sprawy w Personalnych',CATS,'Nowa sprawa')+
+    '<p class="lnote">Zmiana nazwy przenosi wszystkie punkty. Usunięty dział: jego punkty trafią do „Do rozdzielenia”.</p><button type="button" class="btn main wide" data-lsave>Zapisz</button>';
+  $('ov').hidden=false}
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-ladd')){const inp=b.previousElementSibling,v=inp.value.trim();if(!v)return;
+    inp.parentNode.insertAdjacentHTML('beforebegin','<div class="lrow"><input class="in" data-orig="" value="'+esc(v)+'"><button type="button" class="btn" data-ldel>Usuń</button></div>');inp.value='';inp.focus()}
+  else if(b.hasAttribute('data-ldel')){const r=b.parentNode;if(r.classList.contains('gone')){r.classList.remove('gone');b.textContent='Usuń'}else{r.classList.add('gone');b.textContent='Przywróć'}}
+  else if(b.hasAttribute('data-lsave')){const before=JSON.stringify({items,DEPTS,CATS});
+    const apply=(k,field)=>{const out=[],ren={},del=[];$('sheet').querySelectorAll('[data-l="'+k+'"] .lrow').forEach(r=>{const i=r.querySelector('input');if(i.hasAttribute('data-new'))return;
+        const o=i.dataset.orig,v=i.value.trim();if(r.classList.contains('gone')||!v){if(o)del.push(o);return}if(!out.includes(v))out.push(v);if(o&&o!==v)ren[o]=v});
+      items.forEach(it=>{if(it[field]&&ren[it[field]]){it[field]=ren[it[field]]}else if(it[field]&&del.includes(it[field])&&field==='dept'){it.dept='';logIt(it,'Dział usunięty')}});return out};
+    const d=apply('depts','dept'),c=apply('cats','cat');if(!c.length){snack('Zostaw przynajmniej jedną sprawę',null);return}
+    if(!d.includes(dept))dept='all';DEPTS=d;CATS=c;saveL();save();closeSheet();render();
+    snack('Zapisano działy i sprawy',()=>{const o=JSON.parse(before);items=o.items;DEPTS=o.DEPTS;CATS=o.CATS;saveL();save()})}});
 // --- iPhone: maile, kalendarz, kopia ---
 const CKEY='orsat-kontakty',BKEY='orsat-ostatnia-kopia';
 const go=u=>(window.__go||(x=>{location.href=x}))(u);
@@ -442,7 +467,7 @@ function addCal(i){if(!i.due)return;const d=i.due.replace(/-/g,''),n=add(i.due,1
   const blob=new Blob([ics],{type:'text/calendar'});
   if(/iPhone|iPad|iPod/.test(navigator.userAgent)){go(URL.createObjectURL(blob));return}
   download0(blob,'ORSAT_'+i.due+'.ics')}
-function backup(){download(new Blob([JSON.stringify({orsat:1,saved:nowISO(),items},null,1)],{type:'application/json'}),'ORSAT_kopia_'+TODAY+'.json');
+function backup(){download(new Blob([JSON.stringify({orsat:1,saved:nowISO(),depts:DEPTS,cats:CATS,items},null,1)],{type:'application/json'}),'ORSAT_kopia_'+TODAY+'.json');
   try{localStorage.setItem(BKEY,nowISO())}catch(e){}setTimeout(render,500)}
 function backupDue(){if(!items.length)return false;const t=localStorage.getItem(BKEY);return !t||Date.now()-new Date(t)>7*864e5}
 const render0=render;render=function(){render0();if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
