@@ -375,7 +375,8 @@ $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value
   r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
     const before=items;items=a;if(Array.isArray(o.depts)&&Array.isArray(o.cats)){DEPTS=o.depts;CATS=o.cats;saveL()}save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii ORSAT',null)}};r.readAsText(f)});
 function download(blob,name){
-  try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(()=>{});return}}catch(e){}
+  const mob=/iPhone|iPad|iPod|Android/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+  if(mob)try{const f=new File([blob],name,{type:blob.type||'application/octet-stream'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(e=>{if(e&&e.name!=='AbortError')download0(blob,name)});return}}catch(e){}
   download0(blob,name)}
 function download0(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 // --- Excel (.xlsx) bez bibliotek ---
