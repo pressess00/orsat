@@ -695,14 +695,19 @@ const plPunkt=n=>n===1?'zaległy lub nierozdzielony punkt':(n%10>=2&&n%10<=4&&(n
 const notifOn=()=>{try{return localStorage.getItem(NKEY)==='1'}catch(e){return false}};
 let lastNotif=null;
 async function androidNotif(force){if(!IS_ANDROID||!('serviceWorker' in navigator)||!('Notification' in window))return;
-  try{const reg=await navigator.serviceWorker.getRegistration();if(!reg)return;const n=dueCount(),want=notifOn()&&Notification.permission==='granted'&&n>0;
-    if(!want){(await reg.getNotifications({tag:'ontrack-zalegle'})).forEach(x=>x.close());lastNotif=null;return}
-    if(!force&&lastNotif===n)return;lastNotif=n;
-    await reg.showNotification(APPNAME+': '+n+' '+plPunkt(n),{tag:'ontrack-zalegle',body:'Stuknij, żeby otworzyć listę Na dziś.',icon:'icon-192.png',silent:true,renotify:false})}catch(e){}}
+  try{const reg=await navigator.serviceWorker.getRegistration();if(!reg)return;
+    const on=notifOn()&&Notification.permission==='granted',due=on?items.filter(i=>!i.done&&(inbox(i)||late(i))).slice(0,30):[];
+    const sig=JSON.stringify(due.map(i=>[i.id,i.title,i.due,i.dept]));if(!force&&lastNotif===sig)return;lastNotif=sig;
+    const have=(await reg.getNotifications()).filter(x=>/^ontrack-/.test(x.tag||'')),want=new Set(due.map(i=>'ontrack-'+i.id));
+    have.forEach(x=>{if(!want.has(x.tag))x.close()});
+    for(const i of due){const t1=String(i.title||'').split('\n')[0],d=i.due?-diff(i.due):0;
+      const body=[i.dept||'Do rozdzielenia',i.owner,late(i)?(d===1?'1 dzień po terminie':d+' dni po terminie'):(!i.dept?'nierozdzielone':'brak osoby')].filter(Boolean).join(' · ');
+      await reg.showNotification(t1,{tag:'ontrack-'+i.id,body,icon:'icon-192.png',silent:true,renotify:false,data:{id:i.id}})}
+  }catch(e){}}
 function iconBadge(){androidNotif();try{if(IS_ANDROID||!('setAppBadge' in navigator))return;const n=dueCount();
   (n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}}
 function androidBox(){const den='Notification' in window&&Notification.permission==='denied',on=notifOn()&&!den;
-  return '<label>Powiadomienie z licznikiem (Android)</label><p class="lnote" id="anMsg">'+(den?'Powiadomienia zablokowane – włącz je w ustawieniach telefonu dla tej aplikacji.':on?'Włączone – ciche powiadomienie pokazuje liczbę zaległych punktów, a przy ikonce pojawia się kropka.':'Wyłączone.')+'</p>'+
+  return '<label>Powiadomienie z licznikiem (Android)</label><p class="lnote" id="anMsg">'+(den?'Powiadomienia zablokowane – włącz je w ustawieniach telefonu dla tej aplikacji.':on?'Włączone – każdy zaległy lub nierozdzielony punkt to osobne ciche powiadomienie, więc liczba przy ikonce zgadza się z listą.':'Wyłączone.')+'</p>'+
     (den?'':'<button type="button" class="btn wide" data-anot>'+(on?'Wyłącz powiadomienie':'Włącz powiadomienie')+'</button>')}
 function badgeState(){if(!('setAppBadge' in navigator)||!('Notification' in window))return ['off','Działa tylko w aplikacji dodanej do ekranu początkowego iPhone’a (iOS 16.4 lub nowszy).'];
   if(Notification.permission==='granted')return ['on','Włączony – ikonka pokazuje liczbę zaległych i nierozdzielonych punktów.'];
