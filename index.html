@@ -147,7 +147,7 @@ textarea.in{min-height:70px;resize:vertical}
 .cb{flex:none;width:30px;height:30px;border-radius:8px;border:2px solid var(--ink);background:transparent;padding:0;display:grid;place-items:center}
 .cb svg{width:20px;height:20px;fill:none;stroke:transparent;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .ck.dn .cb{background:var(--ink)}.ck.dn .cb svg{stroke:var(--bg)}
-.ckt{flex:1;font-size:17px;line-height:1.35;cursor:text;min-width:0;overflow-wrap:anywhere}.ck.dn .ckt{text-decoration:line-through;color:var(--mut)}
+.ckt{flex:1;font-size:17px;line-height:1.35;cursor:text;min-width:0;overflow-wrap:anywhere}.ck.dn .ck1{text-decoration:line-through}.ck.dn .ckt{color:var(--mut)}
 .ckin{flex:1;margin:0;min-height:40px}.ckx{flex:none;border:0;background:none;color:var(--mut);font-size:16px;width:36px;height:36px}
 @media (min-width:1000px){
   body{padding-left:232px}
@@ -168,6 +168,8 @@ textarea.in{min-height:70px;resize:vertical}
   .bk{max-width:none}
 }
 @media (min-width:1000px) and (hover:hover){.card:hover{box-shadow:0 2px 10px rgba(21,19,17,.08)}}
+.opened{margin:-6px 0 10px;color:var(--mut);font-size:13px}.ckd{display:block;font-size:12px;color:var(--mut);text-decoration:none;margin-top:2px}.ck.dn .ckd{text-decoration:none}
+.arch{margin:0 0 14px;padding-left:20px;line-height:1.6}.btn.wide+.btn.wide{margin-top:8px}.btn:disabled{opacity:.4}
 </style>
 </head>
 <body>
@@ -178,7 +180,7 @@ textarea.in{min-height:70px;resize:vertical}
   </header>
   <main id="main"></main>
   <p class="note">Dane są tylko na tym urządzeniu – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
-  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="lists">Ustawienia</button> · <button id="meetBtn">Tryb szybki</button> · <button id="bulkBtn">Maile zbiorcze</button> · <button id="tourBtn">Samouczek</button></p>
+  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="archBtn">Zamknij miesiąc</button> · <button id="lists">Ustawienia</button> · <button id="meetBtn">Tryb szybki</button> · <button id="bulkBtn">Maile zbiorcze</button> · <button id="tourBtn">Samouczek</button></p>
   <input type="file" id="rsIn" accept=".json,application/json" hidden>
 </div>
 
@@ -356,7 +358,7 @@ function drawSheet(ex){
   const d=draft,owners=[...new Set([...PEOPLE.map(p=>p.name),...items.map(i=>i.owner)].filter(Boolean))].sort();
   const seg=(name,opts,val)=>'<div class="seg" data-seg="'+name+'">'+opts.map(([v,l])=>'<button type="button" data-val="'+esc(v)+'" aria-pressed="'+(val===v)+'">'+l+'</button>').join('')+'</div>';
   const quick=[[TODAY,'Dziś'],[add(TODAY,1),'Jutro'],[nextFri(),'Piątek'],[add(TODAY,7),'+1 tydz.'],['','Brak']];
-  $('sheet').innerHTML='<div class="grab"></div><h3>'+(ex?'Punkt':'Nowy punkt')+'</h3><form id="form">'+
+  $('sheet').innerHTML='<div class="grab"></div><h3>'+(ex?'Punkt':'Nowy punkt')+'</h3>'+(ex?'<p class="opened">Otwarto '+esc(dtPL(ex.created))+(ex.done&&ex.doneAt?' · zamknięto '+esc(dtPL(ex.doneAt)):'')+'</p>':'')+'<form id="form">'+
     (ex?'':'<label>Gdzie</label>'+seg('mode',Object.entries(MODES).filter(([k])=>k!=='checklist'||d.mode==='checklist'),d.mode))+
     '<div class="lab"><label for="f-title">'+(d.mode==='personal'?'Pracownik / kandydat':'Co trzeba zrobić')+'</label>'+micBtn('f-title')+'</div>'+fmtBar('f-title')+'<div class="in ed" id="f-title" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Wpisz zadanie…">'+edHtml(d.titleHtml,d.title)+'</div>'+
     '<div class="attbar"><button type="button" class="btn" data-att="photo">📷 Aparat</button><button type="button" class="btn" data-att="gallery">🖼 Galeria</button><button type="button" class="btn" data-att="rec" id="recBtn">🎙 Nagraj</button></div>'+
@@ -459,6 +461,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='tourBtn')tour();
   else if(b.id==='bulkBtn')bulkSheet();
   else if(b.id==='meetBtn')meetOpen();
+  else if(b.id==='archBtn'||b.id==='archNow')archSheet();
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
@@ -475,7 +478,7 @@ function download0(blob,name){const a=document.createElement('a');a.href=URL.cre
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc32=b=>{let c=~0;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return(~c)>>>0};
 function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
-  files.forEach(f=>{const nm=enc.encode(f.name),d=enc.encode(f.data),cr=crc32(d);
+  files.forEach(f=>{const nm=enc.encode(f.name),d=f.data instanceof Uint8Array?f.data:enc.encode(f.data),cr=crc32(d);
     const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
     parts.push(new Uint8Array(h.buffer),nm,d);
     const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
@@ -490,11 +493,12 @@ function sheetXml(cols,rows,w){const all=[cols,...rows];
     all.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>{if(v===''||v==null)return'';const ref=colL(ci+1)+(ri+1),st=ri?'':' s="1"';
       return typeof v==='number'?'<c r="'+ref+'"'+st+'><v>'+v+'</v></c>':'<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>').join('')+
     '</sheetData><autoFilter ref="A1:'+colL(cols.length)+all.length+'"/></worksheet>'}
-function exportXlsx(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
+function exportXlsx(){download(xlsxBlob(),'OnTrack_'+TODAY+'.xlsx')}
+function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
   const sh=[
-    ['Checklista',['Zadanie','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Status','Zamknięto','Notatka'],of('checklist').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',st(i),dt(i.doneAt),i.note]),[48,14,18,12,8,13,11,17,40]],
-    ['LOP',['Punkt','Dział','Odpowiada','Termin','Przesunięty (razy)','Status','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.moves||0,st(i),dt(i.doneAt),i.note]),[48,14,18,12,10,11,17,40]],
-    ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne do','Status','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.valid,st(i),i.note]),[28,22,14,18,12,12,11,40]]];
+    ['Checklista',['Pozycja','Dział','Status','Otwarto','Zamknięto','Notatka'],of('checklist').map(i=>[i.title,i.dept,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,11,17,17,40]],
+    ['LOP',['Punkt','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,8,13,10,11,17,17,40]],
+    ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,11,17,17,40]]];
   const files=[
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sh.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'},
     {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
@@ -502,7 +506,7 @@ function exportXlsx(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamk
     {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sh.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
     {name:'xl/styles.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E4DF"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>'},
     ...sh.map((x,i)=>({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:sheetXml(x[1],x[2],x[3])}))];
-  download(zip(files),'OnTrack_'+TODAY+'.xlsx')}
+  return zip(files)}
 $('main').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const pos=e.target.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}});
 $('main').addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sheet(c.parentNode.dataset.id)}});
 let sw=null;
@@ -636,12 +640,40 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 attAll().then(a=>{const ids=new Set(items.map(i=>i.id));a.filter(x=>!ids.has(x.item)).forEach(x=>attDel(x.k))}).catch(()=>{});
 applyName();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastNotif=null;iconBadge()}});
+const dtPL=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return'';const z=n=>String(n).padStart(2,'0');return z(d.getDate())+'.'+z(d.getMonth()+1)+'.'+d.getFullYear()+' '+z(d.getHours())+':'+z(d.getMinutes())};
+// --- zamknięcie miesiąca: archiwum ZIP (kopia JSON + Excel), potem czyszczenie zamkniętych ---
+const AKEY='orsat-archiwum',MON=TODAY.slice(0,7);
+const prevMonthDone=()=>items.some(i=>i.done&&i.doneAt&&dtPL(i.doneAt)&&(()=>{const d=new Date(i.doneAt);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})()<MON);
+const monthDue=()=>{let a='';try{a=localStorage.getItem(AKEY)||''}catch(e){}return a<MON&&prevMonthDone()};
+let archGot=false;
+function archSheet(){const closed=items.filter(i=>i.done),open=items.filter(i=>!i.done);archGot=false;draft=null;$('sheet').dataset.id='';
+  $('sheet').innerHTML='<div class="grab"></div><h3>Zamknij miesiąc</h3>'+
+    '<p class="lnote">Archiwum to jeden plik ZIP z pełną kopią (JSON, ze zdjęciami) i Excelem. Potem zamknięte punkty znikają z aplikacji, a otwarte zostają i lecą dalej – jak nowa baza na kolejny miesiąc.</p>'+
+    '<ul class="arch"><li><b>'+closed.length+'</b> zamkniętych – trafią do archiwum i zostaną usunięte</li><li><b>'+open.length+'</b> otwartych – zostają</li></ul>'+
+    '<button type="button" class="btn main wide" data-arch="zip">1. Pobierz archiwum ZIP</button>'+
+    '<button type="button" class="btn red wide" data-arch="clean" disabled>2. Wyczyść zamknięte</button>'+
+    '<p class="lnote" id="archMsg">Krok 2 odblokuje się po pobraniu archiwum. Zapisz plik w Plikach lub na OneDrive.</p>';
+  $('ov').hidden=false}
+async function archZip(btn){btn.disabled=true;btn.textContent='Pakuję…';
+  try{const enc=new TextEncoder(),json=enc.encode(await backupJson()),xl=new Uint8Array(await xlsxBlob().arrayBuffer());
+    const z=zip([{name:'OnTrack_kopia_'+TODAY+'.json',data:json},{name:'OnTrack_'+TODAY+'.xlsx',data:xl}]);
+    download(new Blob([z],{type:'application/zip'}),'OnTrack_archiwum_'+TODAY+'.zip');
+    try{localStorage.setItem(BKEY,nowISO())}catch(e){}
+    archGot=true;btn.textContent='1. Archiwum pobrane ✓';btn.classList.remove('main');const c=$('sheet').querySelector('[data-arch=clean]');if(c)c.disabled=false;
+    $('archMsg').textContent='Sprawdź, czy plik się zapisał, potem wyczyść zamknięte.'}
+  catch(e){btn.disabled=false;btn.textContent='1. Pobierz archiwum ZIP';snack('Nie udało się zrobić archiwum',null)}}
+async function archClean(){if(!archGot)return;const gone=items.filter(i=>i.done),ids=new Set(gone.map(i=>i.id));
+  items=items.filter(i=>!i.done);save();
+  try{for(const a of await attAll())if(ids.has(a.item))await attDel(a.k)}catch(e){}
+  try{localStorage.setItem(AKEY,MON)}catch(e){}
+  closeSheet();render();snack('Nowy miesiąc: usunięto '+gone.length+' zamkniętych, zostało '+items.length+' otwartych',null)}
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-arch]');if(!b)return;if(b.dataset.arch==='zip')archZip(b);else archClean()});
 // --- checklista: szybka lista do odhaczania ---
 let ckEdit=null;
 function renderChecklist(){const mine=items.filter(i=>i.mode==='checklist'&&(dept==='all'||!i.dept||i.dept===dept));
   const open=mine.filter(i=>!i.done).sort((a,b)=>(a.created<b.created?-1:1)),done=mine.filter(i=>i.done).sort((a,b)=>(a.doneAt>b.doneAt?-1:1));
   const row=i=>'<li class="ck'+(i.done?' dn':'')+'"><button type="button" class="cb" data-ck="'+esc(i.id)+'" aria-pressed="'+i.done+'" aria-label="'+(i.done?'Przywróć':'Wykreśl')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
-    (ckEdit===i.id?'<input class="in ckin" id="ckEd" value="'+esc(i.title)+'" enterkeyhint="done" aria-label="Zmień treść">':'<span class="ckt" data-cked="'+esc(i.id)+'">'+esc(String(i.title||'').split('\n')[0])+'</span>')+
+    (ckEdit===i.id?'<input class="in ckin" id="ckEd" value="'+esc(i.title)+'" enterkeyhint="done" aria-label="Zmień treść">':'<span class="ckt" data-cked="'+esc(i.id)+'"><span class="ck1">'+esc(String(i.title||'').split('\n')[0])+'</span><small class="ckd">otwarto '+esc(dtPL(i.created))+(i.done&&i.doneAt?' · zamknięto '+esc(dtPL(i.doneAt)):'')+'</small></span>')+
     '<button type="button" class="ckx" data-ckdel="'+esc(i.id)+'" aria-label="Usuń pozycję">✕</button></li>';
   return '<h1>Checklista</h1><p class="lead">'+(open.length?open.length+' do zrobienia':'Wszystko wykreślone')+(done.length?' · '+done.length+' wykreślonych':'')+(dept!=='all'?' · '+esc(dept):'')+'</p>'+
     '<form id="ckForm" class="ckadd"><input class="in" id="ckIn" placeholder="Dodaj pozycję…" enterkeyhint="done" autocomplete="off" aria-label="Nowa pozycja"><button class="btn main" type="submit">Dodaj</button></form>'+
@@ -732,6 +764,7 @@ const STEPS=[
  {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
  {s:'#meetBtn',t:'Tryb szybki',x:'Np. na odprawie: wybierz dział raz, potem tylko wpisuj zadanie, stuknij osobę i termin, Dodaj – i od razu następne. ✕ cofa dodany punkt.'},
  {s:'#bulkBtn',t:'Maile zbiorcze',x:'Jeden mail do każdej osoby z listą wszystkich jej otwartych zadań i terminów – np. w poniedziałek rano.'},
+ {s:'#archBtn',t:'Zamknij miesiąc',x:'Raz w miesiącu: pobierasz jeden ZIP (pełna kopia + Excel), a potem zamknięte punkty znikają. Otwarte zostają – zaczynasz miesiąc z czystą listą.'},
  {s:'#xls',t:'Excel',x:'Pobiera wszystkie punkty jako plik Excel.'},
  {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko w telefonie! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive. Kopia zawiera punkty, zdjęcia, ludzi i działy. „Wczytaj kopię” przywraca wszystko, np. na nowym telefonie.'},
  {s:'#lists',t:'Ustawienia',x:'Tu zmieniasz nazwę aplikacji i dodajesz własne działy, ludzi (imię, mail służbowy, dział) oraz rodzaje spraw personalnych. Zacznij od tego!'},
@@ -817,8 +850,9 @@ function addCal(i){if(!i.due)return;const d=i.due.replace(/-/g,''),n=add(i.due,1
   if(/iPhone|iPad|iPod/.test(navigator.userAgent)){go(URL.createObjectURL(blob));return}
   download0(blob,'OnTrack_'+i.due+'.ics')}
 const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(blob)});
-async function backup(){let att=[];try{const ids=new Set(items.map(i=>i.id));for(const a of await attAll())if(ids.has(a.item))att.push({k:a.k,item:a.item,t:a.t,name:a.name,data:await b64(a.blob)})}catch(e){}
-  download(new Blob([JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,items,att})],{type:'application/json'}),'OnTrack_kopia_'+TODAY+'.json');
+async function backupJson(){let att=[];try{const ids=new Set(items.map(i=>i.id));for(const a of await attAll())if(ids.has(a.item))att.push({k:a.k,item:a.item,t:a.t,name:a.name,data:await b64(a.blob)})}catch(e){}
+  return JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,items,att})}
+async function backup(){download(new Blob([await backupJson()],{type:'application/json'}),'OnTrack_kopia_'+TODAY+'.json');
   try{localStorage.setItem(BKEY,nowISO())}catch(e){}setTimeout(render,500)}
 function backupDue(){if(!items.length)return false;const t=localStorage.getItem(BKEY);return !t||Date.now()-new Date(t)>7*864e5}
 const IS_ANDROID=/Android/i.test(navigator.userAgent),NKEY='orsat-powiadomienie';
@@ -844,7 +878,7 @@ function androidBox(){const den='Notification' in window&&Notification.permissio
 function badgeState(){if(!('setAppBadge' in navigator)||!('Notification' in window))return ['off','Działa tylko w aplikacji dodanej do ekranu początkowego iPhone’a (iOS 16.4 lub nowszy).'];
   if(Notification.permission==='granted')return ['on','Włączony – ikonka pokazuje liczbę zaległych i nierozdzielonych punktów.'];
   if(Notification.permission==='denied')return ['denied','Zablokowany. Włącz: Ustawienia iPhone’a → Powiadomienia → '+APPNAME+'.'];return ['ask','Wyłączony.']}
-const render0=render;render=function(){render0();iconBadge();if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
+const render0=render;render=function(){render0();iconBadge();if(monthDue()){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Nowy miesiąc – zarchiwizuj poprzedni i wyczyść zamknięte.</span><button id="archNow">Zamknij miesiąc</button></div>')}else if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 }
