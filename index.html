@@ -471,7 +471,7 @@ function sheetXml(cols,rows,w){const all=[cols,...rows];
     all.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>{if(v===''||v==null)return'';const ref=colL(ci+1)+(ri+1),st=ri?'':' s="1"';
       return typeof v==='number'?'<c r="'+ref+'"'+st+'><v>'+v+'</v></c>':'<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>').join('')+
     '</sheetData><autoFilter ref="A1:'+colL(cols.length)+all.length+'"/></worksheet>'}
-function exportXlsx(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>s?s.slice(0,16).replace('T',' '):'',R={d:'codziennie',w:'co tydzień'};
+function exportXlsx(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
   const sh=[
     ['Checklista',['Zadanie','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Status','Zamknięto','Notatka'],of('checklist').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',st(i),dt(i.doneAt),i.note]),[48,14,18,12,8,13,11,17,40]],
     ['LOP',['Punkt','Dział','Odpowiada','Termin','Przesunięty (razy)','Status','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.moves||0,st(i),dt(i.doneAt),i.note]),[48,14,18,12,10,11,17,40]],
