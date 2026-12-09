@@ -133,9 +133,22 @@ textarea.in{min-height:70px;resize:vertical}
 .mlist{margin:8px 0 0;padding-left:22px}.mlist li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.mlist li span{flex:1;display:flex;flex-direction:column;min-width:0}.mlist small{color:var(--mut)}
 .att img{cursor:zoom-in}
 .lb{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
-.lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
-.lb button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:20px}
+.lb{overflow:auto;touch-action:pinch-zoom}.lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;cursor:zoom-in;-webkit-user-select:none;user-select:none}
+.lb.z{display:block;touch-action:auto}.lb.z img{max-width:none;max-height:none;margin:auto;display:block;cursor:zoom-out;border-radius:0}
+.lb[hidden]{display:none}
+.lb button{position:fixed;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:20px;padding:0}
+.lb .lbx{top:calc(12px + env(safe-area-inset-top));right:12px}
+.lb .lbp{top:50%;left:12px;transform:translateY(-50%);font-size:28px;line-height:1}.lb .lbp.nx{left:auto;right:12px}.lb .lbp[hidden]{display:none}
+.lbn{position:fixed;top:calc(22px + env(safe-area-inset-top));left:16px;color:#fff;font-size:14px;opacity:.8}
 .mlist .x{border:0;background:var(--soft);border-radius:50%;width:32px;height:32px}
+.ckadd{display:flex;gap:8px;margin:0 0 12px}.ckadd .in{flex:1;margin:0}
+.cklist{list-style:none;margin:0 0 12px;padding:0;background:var(--panel);border-radius:14px;overflow:hidden}.cklist:empty{display:none}
+.ck{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line);min-height:52px}.ck:last-child{border-bottom:0}
+.cb{flex:none;width:30px;height:30px;border-radius:8px;border:2px solid var(--ink);background:transparent;padding:0;display:grid;place-items:center}
+.cb svg{width:20px;height:20px;fill:none;stroke:transparent;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ck.dn .cb{background:var(--ink)}.ck.dn .cb svg{stroke:var(--bg)}
+.ckt{flex:1;font-size:17px;line-height:1.35;cursor:text;min-width:0;overflow-wrap:anywhere}.ck.dn .ckt{text-decoration:line-through;color:var(--mut)}
+.ckin{flex:1;margin:0;min-height:40px}.ckx{flex:none;border:0;background:none;color:var(--mut);font-size:16px;width:36px;height:36px}
 </style>
 </head>
 <body>
@@ -155,7 +168,7 @@ textarea.in{min-height:70px;resize:vertical}
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="snack" id="snack" hidden><span id="snackT"></span><button id="snackU">Cofnij</button></div>
-<div class="lb" id="lb" hidden role="dialog" aria-label="Zdjęcie"><img id="lbImg" alt="Zdjęcie"><button type="button" aria-label="Zamknij">✕</button></div>
+<div class="lb" id="lb" hidden role="dialog" aria-label="Zdjęcie"><img id="lbImg" alt="Zdjęcie" draggable="false"><span class="lbn" id="lbN"></span><button type="button" class="lbx" data-lb="x" aria-label="Zamknij">✕</button><button type="button" class="lbp" data-lb="p" aria-label="Poprzednie zdjęcie">‹</button><button type="button" class="lbp nx" data-lb="n" aria-label="Następne zdjęcie">›</button></div>
 <div class="rev" id="rev" hidden><div class="in-rev" id="revIn"></div></div>
 
 <script>
@@ -215,8 +228,8 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}};
 let view='dzis',dept='all',filter=null,q='';
 
 // --- stan punktu ---
-const inbox=i=>!i.done&&(!i.dept||!i.owner);
-const late=i=>!i.done&&!!i.due&&diff(i.due)<0;
+const inbox=i=>!i.done&&i.mode!=='checklist'&&(!i.dept||!i.owner);
+const late=i=>!i.done&&i.mode!=='checklist'&&!!i.due&&diff(i.due)<0;
 const stale=i=>!i.done&&(Date.now()-new Date(i.touched))>7*864e5;
 const moved=i=>!i.done&&i.moves>=3;
 const expiring=i=>!i.done&&!!i.valid&&diff(i.valid)<=30;
@@ -246,7 +259,7 @@ const byUrg=(a,b)=>(late(b)-late(a))||((a.due||a.valid||'9999').localeCompare(b.
 
 // --- widoki ---
 function renderToday(){
-  const open=items.filter(i=>!i.done);const used=new Set();
+  const open=items.filter(i=>!i.done&&i.mode!=='checklist');const used=new Set();
   const take=f=>open.filter(i=>!used.has(i.id)&&f(i)).sort(byUrg).map(i=>(used.add(i.id),i));
   const S=[
     ['Do rozdzielenia','Dopisz dział i osobę',take(inbox),1],
@@ -295,7 +308,7 @@ function render(){
   const badge=items.filter(i=>!i.done&&(inbox(i)||late(i))).length;
   $('nav').innerHTML=[['dzis','Na dziś'],['checklist','Checklista'],['lop','LOP'],['personal','Personalne']].map(([k,l])=>
     '<button data-v="'+k+'"'+(view===k?' aria-current="page"':'')+'><svg viewBox="0 0 24 24">'+ICON[k]+'</svg>'+l+(k==='dzis'&&badge?'<span class="bd">'+badge+'</span>':'')+'</button>').join('');
-  $('main').innerHTML=view==='dzis'?renderToday():renderMode(view);
+  $('main').innerHTML=view==='dzis'?renderToday():view==='checklist'?renderChecklist():renderMode(view);
 }
 
 // --- zmiany ---
@@ -318,14 +331,14 @@ let draft=null;
 const nextFri=()=>{const d=new Date(TODAY+'T12:00');let n=(5-d.getDay()+7)%7||7;return add(TODAY,n)};
 function sheet(id){
   const ex=id?byId(id):null;
-  draft=ex?{...ex}:{id:uid(),att:0,mode:view==='dzis'?'checklist':view,title:'',dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:CATS[0],note:'',valid:''};
+  draft=ex?{...ex}:{id:uid(),att:0,mode:(view==='dzis'||view==='checklist')?'lop':view,title:'',dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:CATS[0],note:'',valid:''};
   drawSheet(ex);$('ov').hidden=false;stopDict();setTimeout(()=>{const t=$('f-title');if(t&&!ex)t.focus()},50)}
 function drawSheet(ex){
   const d=draft,owners=[...new Set([...PEOPLE.map(p=>p.name),...items.map(i=>i.owner)].filter(Boolean))].sort();
   const seg=(name,opts,val)=>'<div class="seg" data-seg="'+name+'">'+opts.map(([v,l])=>'<button type="button" data-val="'+esc(v)+'" aria-pressed="'+(val===v)+'">'+l+'</button>').join('')+'</div>';
   const quick=[[TODAY,'Dziś'],[add(TODAY,1),'Jutro'],[nextFri(),'Piątek'],[add(TODAY,7),'+1 tydz.'],['','Brak']];
   $('sheet').innerHTML='<div class="grab"></div><h3>'+(ex?'Punkt':'Nowy punkt')+'</h3><form id="form">'+
-    (ex?'':'<label>Gdzie</label>'+seg('mode',Object.entries(MODES),d.mode))+
+    (ex?'':'<label>Gdzie</label>'+seg('mode',Object.entries(MODES).filter(([k])=>k!=='checklist'||d.mode==='checklist'),d.mode))+
     '<div class="lab"><label for="f-title">'+(d.mode==='personal'?'Pracownik / kandydat':'Co trzeba zrobić')+'</label>'+micBtn('f-title')+'</div>'+fmtBar('f-title')+'<div class="in ed" id="f-title" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Wpisz zadanie…">'+edHtml(d.titleHtml,d.title)+'</div>'+
     '<div class="attbar"><button type="button" class="btn" data-att="photo">📷 Aparat</button><button type="button" class="btn" data-att="gallery">🖼 Galeria</button><button type="button" class="btn" data-att="rec" id="recBtn">🎙 Nagraj</button></div>'+
     '<div class="atts" id="atts"></div>'+
@@ -336,7 +349,7 @@ function drawSheet(ex){
     '<datalist id="owners">'+owners.map(o=>'<option value="'+esc(o)+'">').join('')+'</datalist>'+
     '<label for="f-mail">Mail osoby (do maila i późniejszego importu)</label><input class="in" type="email" id="f-mail" inputmode="email" autocapitalize="off" value="'+esc(d.mail)+'" placeholder="imie.nazwisko@firma.pl">'+
     '<label>Termin</label>'+seg('due',quick,d.due)+'<input class="in" type="date" id="f-due" value="'+esc(d.due)+'" style="margin-top:8px" aria-label="Inna data">'+
-    (d.mode==='checklist'?'<label>Opcje</label>'+seg('opt',[['prio','Pilne']],d.prio?'prio':'-')+'<label>Powtarzaj</label>'+seg('repeat',[['','Nie'],['d','Codziennie'],['w','Co tydzień']],d.repeat):'')+
+    (d.mode!=='personal'?'<label>Opcje</label>'+seg('opt',[['prio','Pilne']],d.prio?'prio':'-')+'<label>Powtarzaj</label>'+seg('repeat',[['','Nie'],['d','Codziennie'],['w','Co tydzień']],d.repeat):'')+
     '<div class="lab"><label for="f-note">Notatka</label>'+micBtn('f-note')+'</div>'+fmtBar('f-note')+'<div class="in ed" id="f-note" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Opcjonalnie">'+edHtml(d.noteHtml,d.note)+'</div>'+
     (ex?'<div class="acts"><button type="button" class="btn" data-act="d1">Przesuń +1 dzień</button><button type="button" class="btn" data-act="w1">Przesuń +1 tydz.</button>'+
       '<button type="button" class="btn" data-act="mail">✉ Wyślij mailem</button>'+(d.due?'<button type="button" class="btn" data-act="cal">Do kalendarza</button>':'')+'<button type="button" class="btn red" data-act="del">Usuń</button><button type="button" class="btn" data-act="done">'+(ex.done?'Otwórz ponownie':'✓ Zamknij')+'</button></div>':'')+
@@ -373,9 +386,20 @@ $('sheet').addEventListener('submit',e=>{e.preventDefault();readForm();if(!draft
   buzz();save();closeSheet();render();if(tbls.length)tablesToAtt(tbls,itemId)});
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeSheet()});
 $('sheet').addEventListener('change',e=>{if(e.target.id==='f-owner'){const p=personBy(e.target.value),m=(p&&p.mail)||contacts()[e.target.value.trim().toLowerCase()],f=$('f-mail');if(m&&f&&!f.value)f.value=m}});
-$('sheet').addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('img[data-open]');if(!im)return;$('lbImg').src=im.dataset.open;$('lb').hidden=false});
-$('lb').addEventListener('click',()=>{$('lb').hidden=true;$('lbImg').removeAttribute('src')});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('lb').hidden){$('lb').hidden=true;return}if(!$('ov').hidden)closeSheet();else if(!$('rev').hidden)$('rev').hidden=true}});
+let LB={list:[],k:0},lbX=null,lbSw=false;
+function lbShow(){const lb=$('lb'),im=$('lbImg'),m=LB.list.length>1;lb.classList.remove('z');im.style.width='';im.src=LB.list[LB.k];$('lbN').textContent=m?(LB.k+1)+' / '+LB.list.length:'';lb.querySelectorAll('.lbp').forEach(b=>b.hidden=!m);lb.scrollTo(0,0)}
+const lbClose=()=>{const lb=$('lb');lb.hidden=true;lb.classList.remove('z');$('lbImg').style.width='';$('lbImg').removeAttribute('src')};
+const lbStep=s=>{const n=LB.list.length;if(n<2)return;LB.k=(LB.k+s+n)%n;lbShow()};
+$('sheet').addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('img[data-open]');if(!im)return;LB.list=[...$('sheet').querySelectorAll('#atts img[data-open]')].map(x=>x.dataset.open);LB.k=Math.max(0,LB.list.indexOf(im.dataset.open));$('lb').hidden=false;lbShow()});
+$('lb').addEventListener('pointerdown',e=>{lbX=e.clientX});
+$('lb').addEventListener('pointerup',e=>{if(lbX!=null&&!$('lb').classList.contains('z')&&Math.abs(e.clientX-lbX)>50&&LB.list.length>1){lbStep(e.clientX<lbX?1:-1);lbSw=true}lbX=null});
+$('lb').addEventListener('click',e=>{if(lbSw){lbSw=false;return}const b=e.target.closest('[data-lb]');
+  if(b){if(b.dataset.lb==='x')lbClose();else lbStep(b.dataset.lb==='n'?1:-1);return}
+  const lb=$('lb'),im=$('lbImg');if(e.target!==im){lbClose();return}
+  if(lb.classList.contains('z')){lb.classList.remove('z');im.style.width='';lb.scrollTo(0,0);return}
+  const r=im.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height,w=Math.max(im.naturalWidth||0,r.width*2),h=w*r.height/r.width;
+  im.style.width=w+'px';lb.classList.add('z');lb.scrollLeft=fx*w-innerWidth/2;lb.scrollTop=fy*h-innerHeight/2});
+addEventListener('keydown',e=>{if(!$('lb').hidden&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){lbStep(e.key==='ArrowRight'?1:-1);return}if(e.key==='Escape'){if(!$('lb').hidden){lbClose();return}if(!$('ov').hidden)closeSheet();else if(!$('rev').hidden)$('rev').hidden=true}});
 
 // --- przegląd LOP ---
 let rv=null;
@@ -408,7 +432,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.d){dept=b.dataset.d;render()}
   else if(b.dataset.f&&b.closest('main')){filter=filter===b.dataset.f?null:b.dataset.f;render()}
   else if(b.id==='revBtn')review();
-  else if(b.id==='fab')sheet();
+  else if(b.id==='fab'){if(view==='checklist'&&$('ckIn')){$('ckIn').focus();return}sheet()}
   else if(b.id==='reset'){const before=items;items=items.concat(seed());save();render();snack('Dodano przykładowe dane',()=>{items=before;save()})}
   else if(b.id==='xls')exportXlsx();
   else if(b.id==='bk'||b.id==='bkNow')backup();
@@ -593,6 +617,29 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 attAll().then(a=>{const ids=new Set(items.map(i=>i.id));a.filter(x=>!ids.has(x.item)).forEach(x=>attDel(x.k))}).catch(()=>{});
 applyName();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastNotif=null;iconBadge()}});
+// --- checklista: szybka lista do odhaczania ---
+let ckEdit=null;
+function renderChecklist(){const mine=items.filter(i=>i.mode==='checklist'&&(dept==='all'||!i.dept||i.dept===dept));
+  const open=mine.filter(i=>!i.done).sort((a,b)=>(a.created<b.created?-1:1)),done=mine.filter(i=>i.done).sort((a,b)=>(a.doneAt>b.doneAt?-1:1));
+  const row=i=>'<li class="ck'+(i.done?' dn':'')+'"><button type="button" class="cb" data-ck="'+esc(i.id)+'" aria-pressed="'+i.done+'" aria-label="'+(i.done?'Przywróć':'Wykreśl')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
+    (ckEdit===i.id?'<input class="in ckin" id="ckEd" value="'+esc(i.title)+'" enterkeyhint="done" aria-label="Zmień treść">':'<span class="ckt" data-cked="'+esc(i.id)+'">'+esc(String(i.title||'').split('\n')[0])+'</span>')+
+    '<button type="button" class="ckx" data-ckdel="'+esc(i.id)+'" aria-label="Usuń pozycję">✕</button></li>';
+  return '<h1>Checklista</h1><p class="lead">'+(open.length?open.length+' do zrobienia':'Wszystko wykreślone')+(done.length?' · '+done.length+' wykreślonych':'')+(dept!=='all'?' · '+esc(dept):'')+'</p>'+
+    '<form id="ckForm" class="ckadd"><input class="in" id="ckIn" placeholder="Dodaj pozycję…" enterkeyhint="done" autocomplete="off" aria-label="Nowa pozycja"><button class="btn main" type="submit">Dodaj</button></form>'+
+    '<ul class="cklist">'+open.map(row).join('')+'</ul>'+
+    (done.length?'<ul class="cklist">'+done.map(row).join('')+'</ul><button type="button" class="btn wide" id="ckClear">Wyczyść wykreślone ('+done.length+')</button>':'')}
+function ckSaveEdit(){const e=$('ckEd');if(!e||!ckEdit)return;const i=byId(ckEdit),v=e.value.trim();ckEdit=null;if(i&&v&&v!==i.title){i.title=v;i.titleHtml='';logIt(i,'Zmieniono treść')}save();render()}
+$('main').addEventListener('submit',e=>{if(e.target.id!=='ckForm')return;e.preventDefault();const inp=$('ckIn'),v=inp.value.trim();if(!v)return;
+  items.push({id:uid(),att:0,mode:'checklist',title:v,dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:'',note:'',valid:'',done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Dodano'}]});
+  save();buzz();render();$('ckIn').focus()});
+$('main').addEventListener('click',e=>{const b=e.target.closest('[data-ck],[data-ckdel],[data-cked],#ckClear');if(!b)return;e.stopPropagation();
+  if(b.dataset.ck){const i=byId(b.dataset.ck);if(!i)return;i.done=!i.done;i.doneAt=i.done?nowISO():'';logIt(i,i.done?'Wykreślono':'Przywrócono');buzz();save();render();return}
+  if(b.dataset.ckdel){removeItem(b.dataset.ckdel);return}
+  if(b.dataset.cked){ckEdit=b.dataset.cked;render();const e2=$('ckEd');if(e2){e2.focus();e2.setSelectionRange(e2.value.length,e2.value.length)}return}
+  if(b.id==='ckClear'){const before=items.slice();const n=items.filter(i=>i.mode==='checklist'&&i.done&&(dept==='all'||!i.dept||i.dept===dept)).length;
+    items=items.filter(i=>!(i.mode==='checklist'&&i.done&&(dept==='all'||!i.dept||i.dept===dept)));save();render();snack('Usunięto '+n+' wykreślonych',()=>{items=before})}},true);
+$('main').addEventListener('keydown',e=>{if(e.target.id==='ckEd'){if(e.key==='Enter'){e.preventDefault();ckSaveEdit()}else if(e.key==='Escape'){ckEdit=null;render()}}});
+$('main').addEventListener('focusout',e=>{if(e.target.id==='ckEd')setTimeout(ckSaveEdit,0)});
 // --- tryb odprawy: szybkie dodawanie punktów jeden po drugim ---
 let M=null;
 function meetOpen(){M={dept:dept==='all'?(DEPTS[0]||''):dept,mode:'lop',owner:'',due:'',added:[]};draft=null;$('sheet').dataset.id='';meetDraw(true);$('ov').hidden=false}
@@ -600,7 +647,7 @@ function meetDraw(focus){const ch=(k,v,l,on)=>'<button type="button" class="chip
   const pp=PEOPLE.filter(p=>!M.dept||p.dept===M.dept);const dues=[['','Bez terminu'],[TODAY,'Dziś'],[add(TODAY,1),'Jutro'],[add(TODAY,3),'+3 dni'],[add(TODAY,7),'Tydzień']];
   const keep=$('m-title')?$('m-title').value:'';
   $('sheet').innerHTML='<div class="grab"></div><div class="mhead"><h3>Odprawa</h3><span>'+M.added.length+' dodanych</span></div>'+
-    '<div class="mrow">'+[['lop','LOP'],['checklist','Checklista']].map(([v,l])=>ch('mode',v,l,M.mode===v)).join('')+'</div>'+
+
     '<div class="mrow">'+DEPTS.map(d=>ch('dept',d,esc(d),M.dept===d)).join('')+ch('dept','','Później',!M.dept)+'</div>'+
     '<div class="lab"><label for="m-title">Co trzeba zrobić</label>'+micBtn('m-title')+'</div><input class="in mbig" id="m-title" enterkeyhint="done" autocomplete="off" placeholder="Wpisz i naciśnij Dodaj" value="'+esc(keep)+'">'+
     (pp.length?'<label>Kto</label><div class="mrow">'+pp.map(p=>ch('owner',p.name,esc(p.name),M.owner===p.name)).join('')+'</div>':'')+
@@ -649,13 +696,14 @@ const STEPS=[
  {get t(){return 'Witaj w '+APPNAME},x:'Pokażę Ci krok po kroku całą aplikację. Nic nie zapiszę – to tylko pokaz. Możesz przerwać w każdej chwili.',do:shut},
  {s:'#depts',t:'Działy',x:'Tu przełączasz widok: wszystkie działy albo jeden. Własne działy dodajesz w „Ustawieniach” na dole strony.'},
  {s:'#q',t:'Szukaj',x:'W widokach Checklista, LOP i Personalne wpisz słowo, osobę albo dział – lista od razu się zawęża.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
- {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Cztery widoki',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Checklista – stałe, powtarzalne rzeczy. LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy.'},
- {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie. Otwieram formularz…',do:shut},
- {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: Checklista, LOP albo Personalne.',do:openNew},
+ {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Cztery widoki',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Checklista – szybka lista do odhaczania: wpisz, Enter, stuknij kwadrat, żeby wykreślić. LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy.'},
+ {s:'#ckIn',t:'Checklista',x:'Szybka lista: wpisz pozycję i Enter. Stuknij kwadrat – wykreślone. Stuknij tekst – poprawisz. „Wyczyść wykreślone” sprząta listę. Te pozycje nie trafiają do Na dziś ani do maili.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
+ {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie (w LOP i Na dziś). Otwieram formularz…',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
+ {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne. Szybkie pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
  {s:'#f-title',t:'Co trzeba zrobić',x:'Opis zadania. Na karcie widać pierwszą linijkę, resztę po otwarciu.',do:openNew},
  {s:'[data-for="f-title"]',t:'Formatowanie',x:'B – pogrubienie, I – kursywa, Z – zakreślacz (najpierw zaznacz tekst), punktory, numeracja. ▦ Tabela wstawia tabelę 3×3, „+ wiersz” dokłada wiersz, Tab skacze do następnej komórki. Po zapisie tabela zostaje tekstem, a obok powstaje jej zdjęcie JPG do wysłania.',do:openNew},
  {s:'.mic',t:'Dyktowanie',x:'🎤 zamienia mowę na tekst. Gdy nie działa, użyj mikrofonu na klawiaturze iPhone’a.',do:openNew},
- {s:'.attbar',t:'Zdjęcia i nagrania',x:'📷 Aparat – zdjęcie od razu. 🖼 Galeria – kilka zdjęć lub filmów. 🎙 Nagraj – notatka głosowa, drugi klik kończy. Każdy załącznik ma ✕ (usuń) i „Wyślij”.',do:openNew},
+ {s:'.attbar',t:'Zdjęcia i nagrania',x:'📷 Aparat – zdjęcie od razu. 🖼 Galeria – kilka zdjęć lub filmów. 🎙 Nagraj – notatka głosowa, drugi klik kończy. Każdy załącznik ma ✕ (usuń) i „Wyślij”. Stuknięte zdjęcie otwiera się na cały ekran – przesuń palcem do następnego, stuknij, żeby powiększyć.',do:openNew},
  {s:'[data-seg="dept"]',t:'Dział',x:'Wybierz dział. „Później” = punkt trafi do „Do rozdzielenia” na ekranie Na dziś.',do:openNew},
  {s:()=>$('sheet').querySelector('[data-seg="who"]')||$('f-owner'),t:'Kto odpowiada',x:'Po wybraniu działu widzisz tylko jego ludzi. Klik w osobę = mail wpisuje się sam. Kogoś spoza listy wpisz ręcznie.',do:openNew},
  {s:'#f-mail',t:'Mail osoby',x:'Potrzebny do „Wyślij mailem” i do późniejszego importu do docelowej aplikacji. Raz wpisany zapamiętuje się przy osobie.',do:openNew},
