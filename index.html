@@ -149,6 +149,25 @@ textarea.in{min-height:70px;resize:vertical}
 .ck.dn .cb{background:var(--ink)}.ck.dn .cb svg{stroke:var(--bg)}
 .ckt{flex:1;font-size:17px;line-height:1.35;cursor:text;min-width:0;overflow-wrap:anywhere}.ck.dn .ckt{text-decoration:line-through;color:var(--mut)}
 .ckin{flex:1;margin:0;min-height:40px}.ckx{flex:none;border:0;background:none;color:var(--mut);font-size:16px;width:36px;height:36px}
+@media (min-width:1000px){
+  body{padding-left:232px}
+  nav{top:0;bottom:0;right:auto;width:232px;border-top:0;border-right:1px solid var(--line);padding:84px 12px 16px}
+  nav div{max-width:none;grid-template-columns:1fr;gap:4px}
+  nav button{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:48px;padding:10px 14px;font-size:15px;border-radius:12px;text-align:left}
+  nav button:hover{background:var(--soft)}nav button[aria-current=page]{background:var(--bg)}
+  nav .bd{position:static;margin-left:auto;font-size:12px;line-height:20px;padding:0 7px}
+  .app{max-width:1100px;padding:8px 40px 48px}
+  main{padding:4px 0}
+  .list{grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px}
+  .fab{right:40px;bottom:40px}
+  .snack{bottom:40px;left:calc(50% + 116px)}
+  .ov{align-items:center;padding:24px}
+  .sheet{max-width:760px;max-height:88vh;border-radius:20px;padding:16px 28px 28px}
+
+  .cklist,.ckadd{max-width:760px}
+  .bk{max-width:none}
+}
+@media (min-width:1000px) and (hover:hover){.card:hover{box-shadow:0 2px 10px rgba(21,19,17,.08)}}
 </style>
 </head>
 <body>
@@ -158,8 +177,8 @@ textarea.in{min-height:70px;resize:vertical}
     <div class="chips" id="depts" role="group" aria-label="Dział"></div>
   </header>
   <main id="main"></main>
-  <p class="note">Dane są tylko w tym telefonie – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
-  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Ustawienia</button> · <button id="meetBtn">Tryb odprawy</button> · <button id="bulkBtn">Maile zbiorcze</button> · <button id="tourBtn">Samouczek</button></p>
+  <p class="note">Dane są tylko na tym urządzeniu – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
+  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="lists">Ustawienia</button> · <button id="meetBtn">Tryb szybki</button> · <button id="bulkBtn">Maile zbiorcze</button> · <button id="tourBtn">Samouczek</button></p>
   <input type="file" id="rsIn" accept=".json,application/json" hidden>
 </div>
 
@@ -362,7 +381,7 @@ function drawSheet(ex){
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
   if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-due'))draft.due=v('f-due')}
-const closeSheet=()=>{if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Odprawa: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
+const closeSheet=()=>{if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const seg=b.closest('[data-seg]');
@@ -646,7 +665,7 @@ function meetOpen(){M={dept:dept==='all'?(DEPTS[0]||''):dept,mode:'lop',owner:''
 function meetDraw(focus){const ch=(k,v,l,on)=>'<button type="button" class="chip" data-m="'+k+'" data-mv="'+esc(v)+'" aria-pressed="'+on+'">'+l+'</button>';
   const pp=PEOPLE.filter(p=>!M.dept||p.dept===M.dept);const dues=[['','Bez terminu'],[TODAY,'Dziś'],[add(TODAY,1),'Jutro'],[add(TODAY,3),'+3 dni'],[add(TODAY,7),'Tydzień']];
   const keep=$('m-title')?$('m-title').value:'';
-  $('sheet').innerHTML='<div class="grab"></div><div class="mhead"><h3>Odprawa</h3><span>'+M.added.length+' dodanych</span></div>'+
+  $('sheet').innerHTML='<div class="grab"></div><div class="mhead"><h3>Tryb szybki</h3><span>'+M.added.length+' dodanych</span></div>'+
 
     '<div class="mrow">'+DEPTS.map(d=>ch('dept',d,esc(d),M.dept===d)).join('')+ch('dept','','Później',!M.dept)+'</div>'+
     '<div class="lab"><label for="m-title">Co trzeba zrobić</label>'+micBtn('m-title')+'</div><input class="in mbig" id="m-title" enterkeyhint="done" autocomplete="off" placeholder="Wpisz i naciśnij Dodaj" value="'+esc(keep)+'">'+
@@ -658,13 +677,13 @@ function meetDraw(focus){const ch=(k,v,l,on)=>'<button type="button" class="chip
 function meetAdd(){const t=$('m-title'),title=(t.value||'').trim();if(!title){t.focus();return}
   const p=personBy(M.owner),id=uid();
   items.push({id,att:0,mode:M.mode,title,dept:M.dept,owner:M.owner,mail:(p&&p.mail)||'',due:M.due,prio:false,repeat:'',cat:CATS[0],note:'',valid:'',
-    done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Utworzono na odprawie'}]});
+    done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Utworzono w trybie szybkim'}]});
   M.added.push(id);M.owner='';t.value='';save();buzz();meetDraw(true)}
 $('sheet').addEventListener('click',e=>{if(!M||draft)return;const b=e.target.closest('button');if(!b)return;
   if(b.dataset.m){M[b.dataset.m]=b.dataset.mv;if(b.dataset.m==='dept'&&M.owner&&!PEOPLE.some(p=>p.name===M.owner&&p.dept===M.dept))M.owner='';meetDraw(false);return}
   if(b.hasAttribute('data-madd')){meetAdd();return}
   if(b.dataset.mdel){items=items.filter(i=>i.id!==b.dataset.mdel);M.added=M.added.filter(x=>x!==b.dataset.mdel);save();meetDraw(false);return}
-  if(b.hasAttribute('data-mend')){const n=M.added.length;M=null;closeSheet();render();snack(n?'Odprawa: dodano '+n+' '+(n===1?'punkt':(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?'punkty':'punktów'):'Odprawa zakończona',null)}});
+  if(b.hasAttribute('data-mend')){const n=M.added.length;M=null;closeSheet();render();snack(n?'Tryb szybki: dodano '+n+' '+(n===1?'punkt':(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?'punkty':'punktów'):'Tryb szybki zakończony',null)}});
 $('sheet').addEventListener('keydown',e=>{if(M&&e.target.id==='m-title'&&e.key==='Enter'){e.preventDefault();meetAdd()}});
 // --- maile zbiorcze: jeden mail do osoby z listą jej otwartych zadań ---
 const dPL=x=>x?x.split('-').reverse().slice(0,2).join('.'):'';
@@ -711,7 +730,7 @@ const STEPS=[
  {s:'[data-seg="opt"]',t:'Pilne i powtarzanie',x:'„Pilne” wyróżnia punkt. „Powtarzaj” – po zamknięciu sam tworzy się następny (codziennie / co tydzień).',do:openNew},
  {s:'#sheet button[type="submit"]',t:'Zapisz',x:'Dodaje punkt. Formularz zamykasz też stuknięciem w szare tło.',do:openNew},
  {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
- {s:'#meetBtn',t:'Tryb odprawy',x:'Na spotkaniu: wybierz dział raz, potem tylko wpisuj zadanie, stuknij osobę i termin, Dodaj – i od razu następne. ✕ cofa dodany punkt.'},
+ {s:'#meetBtn',t:'Tryb szybki',x:'Np. na odprawie: wybierz dział raz, potem tylko wpisuj zadanie, stuknij osobę i termin, Dodaj – i od razu następne. ✕ cofa dodany punkt.'},
  {s:'#bulkBtn',t:'Maile zbiorcze',x:'Jeden mail do każdej osoby z listą wszystkich jej otwartych zadań i terminów – np. w poniedziałek rano.'},
  {s:'#xls',t:'Excel',x:'Pobiera wszystkie punkty jako plik Excel.'},
  {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko w telefonie! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive. Kopia zawiera punkty, zdjęcia, ludzi i działy. „Wczytaj kopię” przywraca wszystko, np. na nowym telefonie.'},
