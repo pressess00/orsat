@@ -1,6 +1,6 @@
 {
-  "name": "ORSAT",
-  "short_name": "ORSAT",
+  "name": "OnTrack",
+  "short_name": "OnTrack",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

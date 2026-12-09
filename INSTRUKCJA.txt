@@ -1,4 +1,4 @@
-ORSAT na iPhone – wrzucenie na GitHub (raz, ok. 10 min, z komputera)
+OnTrack na iPhone – wrzucenie na GitHub (raz, ok. 10 min, z komputera)
 
 1. github.com -> zaloguj -> "+" (prawy górny róg) -> New repository.
    Nazwa: orsat, zaznacz Public, kliknij Create repository.
@@ -8,7 +8,7 @@ ORSAT na iPhone – wrzucenie na GitHub (raz, ok. 10 min, z komputera)
 3. Settings -> Pages -> Branch: main, folder: / (root) -> Save.
    Po 1-2 min adres: https://TWOJ-LOGIN.github.io/orsat/
 4. Na iPhonie otwórz ten adres w Safari -> Udostępnij -> "Do ekranu początkowego".
-   Uruchamiaj ORSAT zawsze z ikonki (wtedy iPhone nie kasuje danych).
+   Uruchamiaj OnTrack zawsze z ikonki (wtedy iPhone nie kasuje danych).
 
 Ważne
 - Na GitHubie leży tylko program. Wpisane zadania zostają w telefonie, nikt ich nie widzi.

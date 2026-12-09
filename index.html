@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ORSAT</title>
+<title>OnTrack</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ORSAT">
+<meta name="apple-mobile-web-app-title" content="OnTrack">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#e7e4df">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -118,17 +118,25 @@ textarea.in{min-height:70px;resize:vertical}
 .fmt{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}.fmt button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;min-width:38px;height:34px;font-size:14px;padding:0 8px}
 .att .sh{display:block;width:100%;margin-top:4px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;font-size:13px;padding:4px}
 .prow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--line)}.prow [data-pn]{grid-column:1/-1}.prow.gone .in{text-decoration:line-through;opacity:.45}
+.tour{position:fixed;inset:0;z-index:30}
+.tour .hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(21,19,17,.62);border:2px solid var(--brick);transition:all .25s ease;pointer-events:none}
+.tour .hole.none{width:0;height:0;left:50%;top:40%;border:0}
+.tour .tip{position:fixed;left:12px;right:12px;max-width:420px;margin:0 auto;background:var(--panel);color:var(--ink);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);transition:top .25s ease}
+.tour .tip h4{margin:0 0 6px;font-size:17px}.tour .tip p{margin:0 0 12px;font-size:15px;line-height:1.4}
+.tour .tbar{display:flex;align-items:center;gap:8px}.tour .tbar .n{flex:1;font-size:13px;color:var(--mut)}
+.tour .tbar button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 14px;background:var(--soft);color:var(--ink)}.tour .tbar .go{background:var(--ink);color:var(--bg)}
+.tour .skip{position:absolute;top:10px;right:12px;border:0;background:none;color:var(--mut);font:inherit;font-size:13px}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="top"><span class="wm">ORSAT</span><span class="date" id="today"></span></div>
+    <div class="top"><span class="wm">OnTrack</span><span class="date" id="today"></span></div>
     <div class="chips" id="depts" role="group" aria-label="Dział"></div>
   </header>
   <main id="main"></main>
   <p class="note">Dane są tylko w tym telefonie – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
-  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Działy, ludzie i sprawy</button></p>
+  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Ustawienia</button> · <button id="tourBtn">Samouczek</button></p>
   <input type="file" id="rsIn" accept=".json,application/json" hidden>
 </div>
 
@@ -148,7 +156,9 @@ let DEPTS=L0?L0.depts:['Maintenance','Technology','Production'];
 const MODES={checklist:'Checklista',lop:'LOP',personal:'Personalne'};
 let CATS=L0?L0.cats:['Rekrutacja','Szkolenie / uprawnienie','Badania','Urlop / nieobecność','Rozmowa / ocena'];
 let PEOPLE=L0&&Array.isArray(L0.people)?L0.people:[];
-const saveL=()=>{try{localStorage.setItem(LKEY,JSON.stringify({depts:DEPTS,cats:CATS,people:PEOPLE}))}catch(e){}};
+let APPNAME=L0&&typeof L0.name==='string'&&L0.name.trim()&&L0.name.trim()!=='ORSAT'?L0.name.trim():'OnTrack';
+const saveL=()=>{try{localStorage.setItem(LKEY,JSON.stringify({depts:DEPTS,cats:CATS,people:PEOPLE,name:APPNAME}))}catch(e){}};
+function applyName(){const w=document.querySelector('.wm');if(w)w.textContent=APPNAME;document.title=APPNAME;const m=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(m)m.content=APPNAME}
 const personBy=n=>{n=String(n||'').trim().toLowerCase();return PEOPLE.find(p=>p.name.toLowerCase()===n)};
 const KEY='orsat-lokalnie';
 const $=id=>document.getElementById(id);
@@ -390,11 +400,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='xls')exportXlsx();
   else if(b.id==='bk'||b.id==='bkNow')backup();
   else if(b.id==='lists')listsSheet();
+  else if(b.id==='tourBtn')tour();
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
     if(Array.isArray(o.att))o.att.forEach(x=>{if(x&&x.k&&x.item&&/^data:/.test(x.data||''))fetch(x.data).then(r=>r.blob()).then(blob=>attPut({k:x.k,item:x.item,t:x.t||nowISO(),name:x.name,blob})).catch(()=>{})});
-    const before=items;items=a;if(Array.isArray(o.depts)&&Array.isArray(o.cats)){DEPTS=o.depts;CATS=o.cats;if(Array.isArray(o.people))PEOPLE=o.people;saveL()}save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii ORSAT',null)}};r.readAsText(f)});
+    const before=items;items=a;if(Array.isArray(o.depts)&&Array.isArray(o.cats)){DEPTS=o.depts;CATS=o.cats;if(Array.isArray(o.people))PEOPLE=o.people;if(typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30);saveL();applyName()}save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii',null)}};r.readAsText(f)});
 let DL=null;try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(d=>{DL=d},()=>{})}catch(e){}
 function download(blob,name){
   if(DL){DL.save({filename:name,data:blob}).catch(e=>{if(!e||e.code!=='declined')snack('Nie udało się zapisać pliku',null)});return}
@@ -433,7 +444,7 @@ function exportXlsx(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamk
     {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sh.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
     {name:'xl/styles.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E4DF"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>'},
     ...sh.map((x,i)=>({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:sheetXml(x[1],x[2],x[3])}))];
-  download(zip(files),'ORSAT_'+TODAY+'.xlsx')}
+  download(zip(files),'OnTrack_'+TODAY+'.xlsx')}
 $('main').addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const pos=e.target.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}});
 $('main').addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sheet(c.parentNode.dataset.id)}});
 let sw=null;
@@ -509,7 +520,7 @@ function tableJpg(tb){const rows=[...tb.rows].map(r=>[...r.cells].map(c=>plain(c
 async function tablesToAtt(tbls,itemId){let n=0;const sigs=[];for(const tb of tbls){const b=await tableJpg(tb);if(b){await attPut({k:uid(),item:itemId,t:nowISO(),blob:b,name:'tabela_'+new Date().toTimeString().slice(0,5).replace(':','-')+'.jpg'});n++;sigs.push(tblSig(tb))}}
   const it=byId(itemId);if(it&&n){it.att=(it.att||0)+n;it.tblSigs=[...(it.tblSigs||[]),...sigs].slice(-30);logIt(it,'Tabela zapisana jako zdjęcie');save();render();snack('Tabela zapisana jako zdjęcie 📎',null)}}
 async function shareAtt(k){const a=(await attAll()).find(x=>x.k===k);if(!a)return;const ext=a.blob.type.includes('jpeg')?'jpg':(a.blob.type.split('/')[1]||'bin').split(';')[0];
-  const name=a.name||('ORSAT_'+(a.blob.type.startsWith('image/')?'zdjecie':'nagranie')+'.'+ext);
+  const name=a.name||('OnTrack_'+(a.blob.type.startsWith('image/')?'zdjecie':'nagranie')+'.'+ext);
   try{const f=new File([a.blob],name,{type:a.blob.type});if(!DL&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==='AbortError')return}
   download(a.blob,name)}
 // --- załączniki (IndexedDB), dyktowanie, nagrywanie ---
@@ -565,6 +576,49 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   if(b.dataset.attshare){shareAtt(b.dataset.attshare);return}});
 // sprzątanie osieroconych załączników
 attAll().then(a=>{const ids=new Set(items.map(i=>i.id));a.filter(x=>!ids.has(x.item)).forEach(x=>attDel(x.k))}).catch(()=>{});
+applyName();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')iconBadge()});
+// --- samouczek krok po kroku ---
+const TKEY='orsat-samouczek';
+const openNew=()=>{if($('ov').hidden){$('fab').click()}};
+const shut=()=>{if(!$('ov').hidden){closeSheet();render()}};
+const STEPS=[
+ {get t(){return 'Witaj w '+APPNAME},x:'Pokażę Ci krok po kroku całą aplikację. Nic nie zapiszę – to tylko pokaz. Możesz przerwać w każdej chwili.',do:shut},
+ {s:'#depts',t:'Działy',x:'Tu przełączasz widok: wszystkie działy albo jeden. Własne działy dodajesz w „Ustawieniach” na dole strony.'},
+ {s:'#q',t:'Szukaj',x:'W widokach Checklista, LOP i Personalne wpisz słowo, osobę albo dział – lista od razu się zawęża.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
+ {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Cztery widoki',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Checklista – stałe, powtarzalne rzeczy. LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy.'},
+ {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie. Otwieram formularz…',do:shut},
+ {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: Checklista, LOP albo Personalne.',do:openNew},
+ {s:'#f-title',t:'Co trzeba zrobić',x:'Opis zadania. Na karcie widać pierwszą linijkę, resztę po otwarciu.',do:openNew},
+ {s:'[data-for="f-title"]',t:'Formatowanie',x:'B – pogrubienie, I – kursywa, Z – zakreślacz (najpierw zaznacz tekst), punktory, numeracja. ▦ Tabela wstawia tabelę 3×3, „+ wiersz” dokłada wiersz, Tab skacze do następnej komórki. Po zapisie tabela zostaje tekstem, a obok powstaje jej zdjęcie JPG do wysłania.',do:openNew},
+ {s:'.mic',t:'Dyktowanie',x:'🎤 zamienia mowę na tekst. Gdy nie działa, użyj mikrofonu na klawiaturze iPhone’a.',do:openNew},
+ {s:'.attbar',t:'Zdjęcia i nagrania',x:'📷 Aparat – zdjęcie od razu. 🖼 Galeria – kilka zdjęć lub filmów. 🎙 Nagraj – notatka głosowa, drugi klik kończy. Każdy załącznik ma ✕ (usuń) i „Wyślij”.',do:openNew},
+ {s:'[data-seg="dept"]',t:'Dział',x:'Wybierz dział. „Później” = punkt trafi do „Do rozdzielenia” na ekranie Na dziś.',do:openNew},
+ {s:()=>$('sheet').querySelector('[data-seg="who"]')||$('f-owner'),t:'Kto odpowiada',x:'Po wybraniu działu widzisz tylko jego ludzi. Klik w osobę = mail wpisuje się sam. Kogoś spoza listy wpisz ręcznie.',do:openNew},
+ {s:'#f-mail',t:'Mail osoby',x:'Potrzebny do „Wyślij mailem” i do późniejszego importu do docelowej aplikacji. Raz wpisany zapamiętuje się przy osobie.',do:openNew},
+ {s:'[data-seg="due"]',t:'Termin',x:'Szybkie terminy albo dowolna data z kalendarza poniżej.',do:openNew},
+ {s:'[data-seg="opt"]',t:'Pilne i powtarzanie',x:'„Pilne” wyróżnia punkt. „Powtarzaj” – po zamknięciu sam tworzy się następny (codziennie / co tydzień).',do:openNew},
+ {s:'#sheet button[type="submit"]',t:'Zapisz',x:'Dodaje punkt. Formularz zamykasz też stuknięciem w szare tło.',do:openNew},
+ {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
+ {s:'#xls',t:'Excel',x:'Pobiera wszystkie punkty jako plik Excel.'},
+ {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko w telefonie! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive. Kopia zawiera punkty, zdjęcia, ludzi i działy. „Wczytaj kopię” przywraca wszystko, np. na nowym telefonie.'},
+ {s:'#lists',t:'Ustawienia',x:'Tu zmieniasz nazwę aplikacji i dodajesz własne działy, ludzi (imię, mail służbowy, dział) oraz rodzaje spraw personalnych. Zacznij od tego!'},
+ {s:'#tourBtn',t:'Gotowe',x:'Ten samouczek uruchomisz znów tutaj. Powodzenia!'}];
+function tour(){shut();let k=0;const w=document.createElement('div');w.className='tour';w.setAttribute('role','dialog');w.setAttribute('aria-label','Samouczek');
+  w.innerHTML='<div class="hole none"></div><div class="tip"><button class="skip" data-t="end">Pomiń</button><h4></h4><p></p><div class="tbar"><span class="n"></span><button data-t="prev">Wstecz</button><button class="go" data-t="next">Dalej</button></div></div>';
+  document.body.appendChild(w);const hole=w.querySelector('.hole'),tip=w.querySelector('.tip');let cur=null;
+  const find=st=>{if(!st.s)return null;const e=typeof st.s==='function'?st.s():document.querySelector(st.s);return e&&e.getClientRects().length?e:null};
+  const place=()=>{const vh=innerHeight;if(!cur){hole.className='hole none';hole.removeAttribute('style');tip.style.top=Math.max(20,vh*.3)+'px';return}
+    const r=cur.getBoundingClientRect(),pd=6;hole.className='hole';Object.assign(hole.style,{left:(r.left-pd)+'px',top:(r.top-pd)+'px',width:(r.width+2*pd)+'px',height:(r.height+2*pd)+'px'});
+    const th=tip.offsetHeight;let top=r.bottom+14;if(top+th>vh-10)top=r.top-th-14;if(top<10)top=Math.max(10,vh-th-10);tip.style.top=top+'px'};
+  const show=()=>{const st=STEPS[k];if(st.do)st.do();setTimeout(()=>{cur=find(st);
+      tip.querySelector('h4').textContent=st.t;tip.querySelector('p').textContent=(!cur&&st.alt)?st.alt:st.x;
+      tip.querySelector('.n').textContent=(k+1)+' / '+STEPS.length;tip.querySelector('[data-t=prev]').hidden=k===0;tip.querySelector('[data-t=next]').textContent=k===STEPS.length-1?'Zakończ':'Dalej';
+      if(cur)cur.scrollIntoView({block:'center',inline:'nearest'});setTimeout(place,60)},st.do?120:0)};
+  const end=()=>{w.remove();removeEventListener('resize',place);shut();try{localStorage.setItem(TKEY,'1')}catch(e){}};
+  w.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const a=b.dataset.t;
+    if(a==='end'||(a==='next'&&k===STEPS.length-1)){end();return}k+=a==='next'?1:-1;show()});
+  addEventListener('resize',place);show();tip.querySelector('[data-t=next]').focus()}
 // --- działy i sprawy (edytowalne) ---
 const deptsLive=()=>{const out=[];$('sheet').querySelectorAll('[data-l="depts"] .lrow').forEach(r=>{const i=r.querySelector('input');if(i.hasAttribute('data-new')||r.classList.contains('gone'))return;const v=i.value.trim();if(v&&!out.includes(v))out.push(v)});return out};
 const deptOpts=(list,val)=>'<option value="">— dział —</option>'+list.map(d=>'<option'+(d===val?' selected':'')+'>'+esc(d)+'</option>').join('');
@@ -575,19 +629,21 @@ function listsSheet(){const box=(k,title,arr,ph)=>'<label>'+title+'</label><div 
     '<div class="lrow"><input class="in" data-orig="'+esc(x)+'" value="'+esc(x)+'"><button type="button" class="btn" data-ldel>Usuń</button></div>').join('')+
     '<div class="lrow"><input class="in" data-new placeholder="'+ph+'"><button type="button" class="btn" data-ladd>Dodaj</button></div></div>';
   draft=null;$('sheet').dataset.id='';
-  $('sheet').innerHTML='<div class="grab"></div><h3>Działy, ludzie i sprawy</h3>'+box('depts','Działy',DEPTS,'Nowy dział')+box('cats','Sprawy w Personalnych',CATS,'Nowa sprawa')+
+  $('sheet').innerHTML='<div class="grab"></div><h3>Ustawienia</h3><label for="l-name">Nazwa aplikacji</label><input class="in" id="l-name" maxlength="30" value="'+esc(APPNAME)+'" placeholder="OnTrack">'+box('depts','Działy',DEPTS,'Nowy dział')+box('cats','Sprawy w Personalnych',CATS,'Nowa sprawa')+
     '<label>Ludzie</label><div class="lst" data-l="people">'+PEOPLE.map(p=>prow(p)).join('')+
     '<div class="prow pnew">'+pfields({name:'',mail:'',dept:''})+'<button type="button" class="btn" data-padd>Dodaj</button></div></div>'+
+    (()=>{const [st,msg]=badgeState();return '<label>Licznik na ikonce</label><p class="lnote" id="bdgMsg">'+esc(msg)+'</p>'+(st==='ask'?'<button type="button" class="btn wide" data-bdg>Włącz licznik na ikonce</button>':'')})()+
     '<p class="lnote">Dział osoby wybierasz z działów powyżej. Zmiana nazwy przenosi wszystkie punkty. Usunięty dział: jego punkty trafią do „Do rozdzielenia”.</p><button type="button" class="btn main wide" data-lsave>Zapisz</button>';
   $('ov').hidden=false}
 $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-bdg')){Notification.requestPermission().then(()=>{const [st,msg]=badgeState();$('bdgMsg').textContent=msg;if(st!=='ask')b.remove();iconBadge()}).catch(()=>{});return}
   if(b.hasAttribute('data-ladd')){const inp=b.previousElementSibling,v=inp.value.trim();if(!v)return;
     inp.parentNode.insertAdjacentHTML('beforebegin','<div class="lrow"><input class="in" data-orig="" value="'+esc(v)+'"><button type="button" class="btn" data-ldel>Usuń</button></div>');inp.value='';inp.focus();syncDeptSelects()}
   else if(b.hasAttribute('data-padd')){const r=b.parentNode,n=r.querySelector('[data-pn]').value.trim();if(!n){r.querySelector('[data-pn]').focus();return}
     r.insertAdjacentHTML('beforebegin',prow({name:n,mail:r.querySelector('[data-pm]').value.trim(),dept:r.querySelector('[data-pd]').value},deptsLive()));
     r.querySelector('[data-pn]').value='';r.querySelector('[data-pm]').value='';syncDeptSelects();r.querySelector('[data-pn]').focus()}
   else if(b.hasAttribute('data-ldel')){const r=b.parentNode;if(r.classList.contains('gone')){r.classList.remove('gone');b.textContent='Usuń'}else{r.classList.add('gone');b.textContent='Przywróć'}if(r.closest('[data-l="depts"]'))syncDeptSelects()}
-  else if(b.hasAttribute('data-lsave')){const before=JSON.stringify({items,DEPTS,CATS,PEOPLE});
+  else if(b.hasAttribute('data-lsave')){const before=JSON.stringify({items,DEPTS,CATS,PEOPLE,APPNAME});
     const apply=(k,field)=>{const out=[],ren={},del=[];$('sheet').querySelectorAll('[data-l="'+k+'"] .lrow').forEach(r=>{const i=r.querySelector('input');if(i.hasAttribute('data-new'))return;
         const o=i.dataset.orig,v=i.value.trim();if(r.classList.contains('gone')||!v){if(o)del.push(o);return}if(!out.includes(v))out.push(v);if(o&&o!==v)ren[o]=v});
       items.forEach(it=>{if(it[field]&&ren[it[field]]){it[field]=ren[it[field]]}else if(it[field]&&del.includes(it[field])&&field==='dept'){it.dept='';logIt(it,'Dział usunięty')}});return out};
@@ -596,8 +652,8 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
       const n=r.querySelector('[data-pn]').value.trim();if(!n||ppl.some(p=>p.name.toLowerCase()===n.toLowerCase()))return;
       const dp=r.querySelector('[data-pd]').value;ppl.push({name:n,mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:d.includes(dp)?dp:''})});
     const pnew=$('sheet').querySelector('.pnew [data-pn]');if(pnew&&pnew.value.trim()){const r=pnew.parentNode;ppl.push({name:pnew.value.trim(),mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:r.querySelector('[data-pd]').value})}
-    if(!d.includes(dept))dept='all';DEPTS=d;CATS=c;PEOPLE=ppl;saveL();save();closeSheet();render();
-    snack('Zapisano działy i sprawy',()=>{const o=JSON.parse(before);items=o.items;DEPTS=o.DEPTS;CATS=o.CATS;PEOPLE=o.PEOPLE;saveL();save()})}});
+    if(!d.includes(dept))dept='all';DEPTS=d;CATS=c;PEOPLE=ppl;APPNAME=($('l-name').value.trim()||'OnTrack').slice(0,30);saveL();applyName();save();closeSheet();render();
+    snack('Zapisano ustawienia',()=>{const o=JSON.parse(before);items=o.items;DEPTS=o.DEPTS;CATS=o.CATS;PEOPLE=o.PEOPLE;APPNAME=o.APPNAME;saveL();applyName();save()})}});
 $('sheet').addEventListener('focusin',e=>{const i=e.target;if(i.matches&&i.matches('[data-l="depts"] .lrow input:not([data-new])'))i.dataset.cur=i.value.trim()});
 $('sheet').addEventListener('input',e=>{const i=e.target;if(!(i.matches&&i.matches('[data-l="depts"] .lrow input:not([data-new])')))return;const old=i.dataset.cur,nw=i.value.trim();if(nw&&old!==nw){syncDeptSelects(old,nw);i.dataset.cur=nw}});
 // --- iPhone: maile, kalendarz, kopia ---
@@ -606,7 +662,7 @@ const go=u=>(window.__go||(x=>{if(window.claude&&/^mailto:/.test(x)){const w=win
 function contacts(){try{return JSON.parse(localStorage.getItem(CKEY))||{}}catch(e){return{}}}
 function rememberMail(d){if(!d.owner||!d.mail)return;const p=personBy(d.owner);if(p&&!p.mail){p.mail=d.mail;saveL()}const c=contacts();c[d.owner.toLowerCase()]=d.mail;try{localStorage.setItem(CKEY,JSON.stringify(c))}catch(e){}}
 function sendMail(i){
-  const subj='ORSAT: '+i.title,lines=[(i.owner?'Dzień dobry'+(i.owner?' '+i.owner:'')+',':'Dzień dobry,'),'',
+  const subj=APPNAME+': '+i.title,lines=[(i.owner?'Dzień dobry'+(i.owner?' '+i.owner:'')+',':'Dzień dobry,'),'',
     'Przydzielam zadanie: '+i.title];
   if(i.dept)lines.push('Dział: '+i.dept);
   if(i.due)lines.push('Termin: '+i.due.split('-').reverse().join('.'));
@@ -617,19 +673,24 @@ function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/[,;]/g,m=
 function fold(l){const out=[];while(l.length>73){out.push(l.slice(0,73));l=' '+l.slice(73)}out.push(l);return out.join('\r\n')}
 function addCal(i){if(!i.due)return;const d=i.due.replace(/-/g,''),n=add(i.due,1).replace(/-/g,''),st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ORSAT//PL','METHOD:PUBLISH','BEGIN:VEVENT','UID:'+i.id+'@orsat','DTSTAMP:'+st,
-    'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+icsEsc('ORSAT: '+i.title),
+    'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+icsEsc(APPNAME+': '+i.title),
     'DESCRIPTION:'+icsEsc([i.dept&&'Dział: '+i.dept,i.owner&&'Odpowiada: '+i.owner,i.note].filter(Boolean).join('\n')),
     'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(i.title),'TRIGGER:-PT15H','END:VALARM','END:VEVENT','END:VCALENDAR'].map(fold).join('\r\n');
   const blob=new Blob([ics],{type:'text/calendar'});
-  if(DL){download(blob,'ORSAT_'+i.due+'.ics');return}
+  if(DL){download(blob,'OnTrack_'+i.due+'.ics');return}
   if(/iPhone|iPad|iPod/.test(navigator.userAgent)){go(URL.createObjectURL(blob));return}
-  download0(blob,'ORSAT_'+i.due+'.ics')}
+  download0(blob,'OnTrack_'+i.due+'.ics')}
 const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(blob)});
 async function backup(){let att=[];try{const ids=new Set(items.map(i=>i.id));for(const a of await attAll())if(ids.has(a.item))att.push({k:a.k,item:a.item,t:a.t,name:a.name,data:await b64(a.blob)})}catch(e){}
-  download(new Blob([JSON.stringify({orsat:1,saved:nowISO(),depts:DEPTS,cats:CATS,people:PEOPLE,items,att})],{type:'application/json'}),'ORSAT_kopia_'+TODAY+'.json');
+  download(new Blob([JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,items,att})],{type:'application/json'}),'OnTrack_kopia_'+TODAY+'.json');
   try{localStorage.setItem(BKEY,nowISO())}catch(e){}setTimeout(render,500)}
 function backupDue(){if(!items.length)return false;const t=localStorage.getItem(BKEY);return !t||Date.now()-new Date(t)>7*864e5}
-const render0=render;render=function(){render0();if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
+function iconBadge(){try{if(!('setAppBadge' in navigator))return;const n=items.filter(i=>!i.done&&(inbox(i)||late(i))).length;
+  (n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}}
+function badgeState(){if(!('setAppBadge' in navigator)||!('Notification' in window))return ['off','Działa tylko w aplikacji dodanej do ekranu początkowego iPhone’a (iOS 16.4 lub nowszy).'];
+  if(Notification.permission==='granted')return ['on','Włączony – ikonka pokazuje liczbę zaległych i nierozdzielonych punktów.'];
+  if(Notification.permission==='denied')return ['denied','Zablokowany. Włącz: Ustawienia iPhone’a → Powiadomienia → '+APPNAME+'.'];return ['ask','Wyłączony.']}
+const render0=render;render=function(){render0();iconBadge();if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 }
