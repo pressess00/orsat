@@ -126,6 +126,16 @@ textarea.in{min-height:70px;resize:vertical}
 .tour .tbar{display:flex;align-items:center;gap:8px}.tour .tbar .n{flex:1;font-size:13px;color:var(--mut)}
 .tour .tbar button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 14px;background:var(--soft);color:var(--ink)}.tour .tbar .go{background:var(--ink);color:var(--bg)}
 .tour .skip{position:absolute;top:10px;right:12px;border:0;background:none;color:var(--mut);font:inherit;font-size:13px}
+.bulk{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.bulk .bi{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.bulk .bi span{font-size:14px}.bulk .bi em{font-style:normal;color:var(--brick);font-weight:600}.bulk .bi small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.mhead{display:flex;align-items:baseline;justify-content:space-between}.mhead span{color:var(--mut);font-size:14px}
+.mrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.mbig{font-size:18px;min-height:52px}
+.mbtns{display:flex;gap:8px;margin:12px 0}.mbtns .main{flex:1}
+.mlist{margin:8px 0 0;padding-left:22px}.mlist li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.mlist li span{flex:1;display:flex;flex-direction:column;min-width:0}.mlist small{color:var(--mut)}
+.att img{cursor:zoom-in}
+.lb{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
+.lb button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:20px}
+.mlist .x{border:0;background:var(--soft);border-radius:50%;width:32px;height:32px}
 </style>
 </head>
 <body>
@@ -136,7 +146,7 @@ textarea.in{min-height:70px;resize:vertical}
   </header>
   <main id="main"></main>
   <p class="note">Dane są tylko w tym telefonie – rób kopię co tydzień · przesuń kartę w prawo = zamknij, w lewo = usuń<br>
-  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Ustawienia</button> · <button id="tourBtn">Samouczek</button></p>
+  <button id="xls">Pobierz Excel</button> · <button id="bk">Kopia zapasowa</button> · <button id="rs">Wczytaj kopię</button> · <button id="reset">Wstaw przykładowe dane</button> · <button id="lists">Ustawienia</button> · <button id="meetBtn">Tryb odprawy</button> · <button id="bulkBtn">Maile zbiorcze</button> · <button id="tourBtn">Samouczek</button></p>
   <input type="file" id="rsIn" accept=".json,application/json" hidden>
 </div>
 
@@ -145,6 +155,7 @@ textarea.in{min-height:70px;resize:vertical}
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="snack" id="snack" hidden><span id="snackT"></span><button id="snackU">Cofnij</button></div>
+<div class="lb" id="lb" hidden role="dialog" aria-label="Zdjęcie"><img id="lbImg" alt="Zdjęcie"><button type="button" aria-label="Zamknij">✕</button></div>
 <div class="rev" id="rev" hidden><div class="in-rev" id="revIn"></div></div>
 
 <script>
@@ -338,7 +349,7 @@ function drawSheet(ex){
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
   if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-due'))draft.due=v('f-due')}
-const closeSheet=()=>{stopDict();stopRec();$('ov').hidden=true;draft=null};
+const closeSheet=()=>{if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Odprawa: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const seg=b.closest('[data-seg]');
@@ -362,7 +373,9 @@ $('sheet').addEventListener('submit',e=>{e.preventDefault();readForm();if(!draft
   buzz();save();closeSheet();render();if(tbls.length)tablesToAtt(tbls,itemId)});
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeSheet()});
 $('sheet').addEventListener('change',e=>{if(e.target.id==='f-owner'){const p=personBy(e.target.value),m=(p&&p.mail)||contacts()[e.target.value.trim().toLowerCase()],f=$('f-mail');if(m&&f&&!f.value)f.value=m}});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('ov').hidden)closeSheet();else if(!$('rev').hidden)$('rev').hidden=true}});
+$('sheet').addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('img[data-open]');if(!im)return;$('lbImg').src=im.dataset.open;$('lb').hidden=false});
+$('lb').addEventListener('click',()=>{$('lb').hidden=true;$('lbImg').removeAttribute('src')});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('lb').hidden){$('lb').hidden=true;return}if(!$('ov').hidden)closeSheet();else if(!$('rev').hidden)$('rev').hidden=true}});
 
 // --- przegląd LOP ---
 let rv=null;
@@ -401,6 +414,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='bk'||b.id==='bkNow')backup();
   else if(b.id==='lists')listsSheet();
   else if(b.id==='tourBtn')tour();
+  else if(b.id==='bulkBtn')bulkSheet();
+  else if(b.id==='meetBtn')meetOpen();
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
@@ -578,6 +593,54 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 attAll().then(a=>{const ids=new Set(items.map(i=>i.id));a.filter(x=>!ids.has(x.item)).forEach(x=>attDel(x.k))}).catch(()=>{});
 applyName();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastNotif=null;iconBadge()}});
+// --- tryb odprawy: szybkie dodawanie punktów jeden po drugim ---
+let M=null;
+function meetOpen(){M={dept:dept==='all'?(DEPTS[0]||''):dept,mode:'lop',owner:'',due:'',added:[]};draft=null;$('sheet').dataset.id='';meetDraw(true);$('ov').hidden=false}
+function meetDraw(focus){const ch=(k,v,l,on)=>'<button type="button" class="chip" data-m="'+k+'" data-mv="'+esc(v)+'" aria-pressed="'+on+'">'+l+'</button>';
+  const pp=PEOPLE.filter(p=>!M.dept||p.dept===M.dept);const dues=[['','Bez terminu'],[TODAY,'Dziś'],[add(TODAY,1),'Jutro'],[add(TODAY,3),'+3 dni'],[add(TODAY,7),'Tydzień']];
+  const keep=$('m-title')?$('m-title').value:'';
+  $('sheet').innerHTML='<div class="grab"></div><div class="mhead"><h3>Odprawa</h3><span>'+M.added.length+' dodanych</span></div>'+
+    '<div class="mrow">'+[['lop','LOP'],['checklist','Checklista']].map(([v,l])=>ch('mode',v,l,M.mode===v)).join('')+'</div>'+
+    '<div class="mrow">'+DEPTS.map(d=>ch('dept',d,esc(d),M.dept===d)).join('')+ch('dept','','Później',!M.dept)+'</div>'+
+    '<div class="lab"><label for="m-title">Co trzeba zrobić</label>'+micBtn('m-title')+'</div><input class="in mbig" id="m-title" enterkeyhint="done" autocomplete="off" placeholder="Wpisz i naciśnij Dodaj" value="'+esc(keep)+'">'+
+    (pp.length?'<label>Kto</label><div class="mrow">'+pp.map(p=>ch('owner',p.name,esc(p.name),M.owner===p.name)).join('')+'</div>':'')+
+    '<label>Termin</label><div class="mrow">'+dues.map(([v,l])=>ch('due',v,l,M.due===v)).join('')+'</div>'+
+    '<div class="mbtns"><button type="button" class="btn main" data-madd>Dodaj</button><button type="button" class="btn" data-mend>Zakończ</button></div>'+
+    (M.added.length?'<ol class="mlist" reversed>'+M.added.slice().reverse().map(id=>{const i=byId(id);if(!i)return'';return '<li><span><b>'+esc(i.title)+'</b><small>'+esc([i.dept||'Do rozdzielenia',i.owner,i.due?dPL(i.due):''].filter(Boolean).join(' · '))+'</small></span><button type="button" class="x" data-mdel="'+esc(id)+'" aria-label="Cofnij dodanie">✕</button></li>'}).join('')+'</ol>':'');
+  if(focus)setTimeout(()=>{const t=$('m-title');if(t)t.focus()},50)}
+function meetAdd(){const t=$('m-title'),title=(t.value||'').trim();if(!title){t.focus();return}
+  const p=personBy(M.owner),id=uid();
+  items.push({id,att:0,mode:M.mode,title,dept:M.dept,owner:M.owner,mail:(p&&p.mail)||'',due:M.due,prio:false,repeat:'',cat:CATS[0],note:'',valid:'',
+    done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Utworzono na odprawie'}]});
+  M.added.push(id);M.owner='';t.value='';save();buzz();meetDraw(true)}
+$('sheet').addEventListener('click',e=>{if(!M||draft)return;const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.m){M[b.dataset.m]=b.dataset.mv;if(b.dataset.m==='dept'&&M.owner&&!PEOPLE.some(p=>p.name===M.owner&&p.dept===M.dept))M.owner='';meetDraw(false);return}
+  if(b.hasAttribute('data-madd')){meetAdd();return}
+  if(b.dataset.mdel){items=items.filter(i=>i.id!==b.dataset.mdel);M.added=M.added.filter(x=>x!==b.dataset.mdel);save();meetDraw(false);return}
+  if(b.hasAttribute('data-mend')){const n=M.added.length;M=null;closeSheet();render();snack(n?'Odprawa: dodano '+n+' '+(n===1?'punkt':(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?'punkty':'punktów'):'Odprawa zakończona',null)}});
+$('sheet').addEventListener('keydown',e=>{if(M&&e.target.id==='m-title'&&e.key==='Enter'){e.preventDefault();meetAdd()}});
+// --- maile zbiorcze: jeden mail do osoby z listą jej otwartych zadań ---
+const dPL=x=>x?x.split('-').reverse().slice(0,2).join('.'):'';
+const sentBulk=new Set();
+function bulkGroups(){const g={};items.filter(i=>!i.done&&i.owner&&i.mode!=='personal').forEach(i=>{const k=i.owner.trim().toLowerCase();(g[k]=g[k]||{name:i.owner.trim(),list:[]}).list.push(i)});
+  return Object.values(g).map(x=>{const p=personBy(x.name),m=x.list.find(i=>i.mail);x.mail=(p&&p.mail)||(m&&m.mail)||contacts()[x.name.toLowerCase()]||'';
+    x.list.sort((a,b)=>(late(b)-late(a))||((a.due||'9999')<(b.due||'9999')?-1:1));x.late=x.list.filter(late).length;return x}).sort((a,b)=>b.late-a.late||b.list.length-a.list.length)}
+function bulkMail(x){const lines=['Dzień dobry '+x.name+',','','Twoje otwarte zadania ('+x.list.length+'), stan na '+TODAY.split('-').reverse().join('.')+':',''];
+  x.list.forEach((i,k)=>{const t=String(i.title||'').split('\n')[0],d=i.due?diff(i.due):null;
+    lines.push((k+1)+'. '+t+(i.dept?' – '+i.dept:''));
+    if(i.due)lines.push('   Termin: '+dPL(i.due)+(d<0?' (po terminie '+(-d)+' '+(d===-1?'dzień':'dni')+')':d===0?' (dziś)':''));
+    if(i.note)lines.push('   '+String(i.note).split('\n')[0].slice(0,160))});
+  lines.push('','Proszę o informację, co jest zrobione, i o nowe terminy tam, gdzie są opóźnienia.','','Pozdrawiam');
+  go('mailto:'+(x.mail||'').replace(/[^\w.+@-]/g,'')+'?subject='+encodeURIComponent(APPNAME+': Twoje zadania ('+x.list.length+')'+(x.late?' – '+x.late+' po terminie':''))+'&body='+encodeURIComponent(lines.join('\n')))}
+function bulkSheet(){const gs=bulkGroups();draft=null;$('sheet').dataset.id='';
+  $('sheet').innerHTML='<div class="grab"></div><h3>Maile zbiorcze</h3><p class="lnote">Jeden mail do każdej osoby z listą jej otwartych zadań (bez Personalnych). Stuknij „Wyślij”, mail otworzy się gotowy w poczcie.</p>'+
+    (gs.length?gs.map((x,k)=>'<div class="bulk"><div class="bi"><b>'+esc(x.name)+'</b><span>'+x.list.length+' '+(x.list.length===1?'zadanie':(x.list.length%10>=2&&x.list.length%10<=4&&(x.list.length%100<12||x.list.length%100>14))?'zadania':'zadań')+
+      (x.late?' · <em>'+x.late+' po terminie</em>':'')+'</span><small>'+(x.mail?esc(x.mail):'brak maila – wpiszesz w poczcie')+'</small></div>'+
+      '<button type="button" class="btn'+(sentBulk.has(x.name.toLowerCase())?'':' main')+'" data-bulk="'+k+'">'+(sentBulk.has(x.name.toLowerCase())?'Wysłano ✓':'Wyślij')+'</button></div>').join('')
+    :'<p>Nikt nie ma teraz otwartych zadań z przypisaną osobą.</p>');
+  $('sheet')._bulk=gs;$('ov').hidden=false}
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-bulk]');if(!b)return;const x=($('sheet')._bulk||[])[+b.dataset.bulk];if(!x)return;
+  bulkMail(x);sentBulk.add(x.name.toLowerCase());b.textContent='Wysłano ✓';b.classList.remove('main')});
 // --- samouczek krok po kroku ---
 const TKEY='orsat-samouczek';
 const openNew=()=>{if($('ov').hidden){$('fab').click()}};
@@ -600,6 +663,8 @@ const STEPS=[
  {s:'[data-seg="opt"]',t:'Pilne i powtarzanie',x:'„Pilne” wyróżnia punkt. „Powtarzaj” – po zamknięciu sam tworzy się następny (codziennie / co tydzień).',do:openNew},
  {s:'#sheet button[type="submit"]',t:'Zapisz',x:'Dodaje punkt. Formularz zamykasz też stuknięciem w szare tło.',do:openNew},
  {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
+ {s:'#meetBtn',t:'Tryb odprawy',x:'Na spotkaniu: wybierz dział raz, potem tylko wpisuj zadanie, stuknij osobę i termin, Dodaj – i od razu następne. ✕ cofa dodany punkt.'},
+ {s:'#bulkBtn',t:'Maile zbiorcze',x:'Jeden mail do każdej osoby z listą wszystkich jej otwartych zadań i terminów – np. w poniedziałek rano.'},
  {s:'#xls',t:'Excel',x:'Pobiera wszystkie punkty jako plik Excel.'},
  {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko w telefonie! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive. Kopia zawiera punkty, zdjęcia, ludzi i działy. „Wczytaj kopię” przywraca wszystko, np. na nowym telefonie.'},
  {s:'#lists',t:'Ustawienia',x:'Tu zmieniasz nazwę aplikacji i dodajesz własne działy, ludzi (imię, mail służbowy, dział) oraz rodzaje spraw personalnych. Zacznij od tego!'},
