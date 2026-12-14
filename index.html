@@ -201,6 +201,7 @@ nav div{grid-template-columns:repeat(5,1fr)}nav button{font-size:12px}
 .calday .hday{color:var(--brick);font-weight:600;font-size:15px}
 @media (max-width:520px){.cal .hn{display:none}.cal .cd.hol .n::after{content:"•";color:var(--brick);margin-left:2px}}
 @media (prefers-color-scheme:dark){.cal .cd.sat .n,.cal .wd.sat{color:#7fa6e6}}
+.calx{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.calx .btn{flex:1 1 220px}
 </style>
 </head>
 <body>
@@ -325,6 +326,7 @@ function renderCal(){if(!calM)calM=TODAY.slice(0,7);if(!calSel)calSel=TODAY;cons
   return '<div class="calh"><button type="button" data-calm="-1" aria-label="Poprzedni miesiąc">‹</button><h1>'+MONTHS[m][0].toUpperCase()+MONTHS[m].slice(1)+' '+y+'</h1><button type="button" data-calm="0">Dziś</button><button type="button" data-calm="1" aria-label="Następny miesiąc">›</button></div>'+
     '<div class="cal">'+['Pn','Wt','Śr','Cz','Pt','So','Nd'].map((x,k)=>'<span class="wd'+(k===5?' sat':k===6?' sun':'')+'">'+x+'</span>').join('')+cells+'</div>'+
     (used.length?'<div class="legend">'+used.map(d=>'<span><i style="background:'+deptCol(d)+'"></i>'+esc(d)+'</span>').join('')+'</div>':'')+
+    '<div class="calx"><button type="button" class="btn" id="calIcs">📅 Eksportuj do kalendarza (.ics)</button><button type="button" class="btn" id="calTxt">Kopiuj miesiąc jako tekst</button></div>'+
     '<div class="calday"><h2>'+sd.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+(holi(calSel)?' <span class="hday">· '+esc(holi(calSel))+'</span>':'')+'</h2><button type="button" class="btn main" id="calAdd">+ Dodaj</button></div>'+
     (sel.length?'<div class="sortbar">Sortuj:'+sortChips()+'</div>'+(sortBy==='dept'?groupedHTML(sel):listHTML(sel)):'<div class="empty">Nic na ten dzień. „+ Dodaj” wstawi zadanie z tym terminem.</div>')}
 function calAddOn(ds){sheet();draft.due=ds;drawSheet(null);setTimeout(()=>{const t=$('f-title');if(t)t.focus()},50)}
@@ -538,6 +540,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.day){calSel=b.dataset.day;if(calSel.slice(0,7)!==calM)calM=calSel.slice(0,7);render()}
   else if(b.dataset.calm!==undefined){const k=+b.dataset.calm;if(!k){calM=TODAY.slice(0,7);calSel=TODAY}else{const y=+calM.slice(0,4),m=+calM.slice(5,7)-1+k,d=new Date(y,m,1);calM=iso(d).slice(0,7);calSel=calM===TODAY.slice(0,7)?TODAY:iso(d)}render()}
   else if(b.id==='calAdd')calAddOn(calSel);
+  else if(b.id==='calIcs')calExportAll();
+  else if(b.id==='calTxt')calCopy();
   else if(b.dataset.d){dept=b.dataset.d;render()}
   else if(b.dataset.f&&b.closest('main')){filter=filter===b.dataset.f?null:b.dataset.f;render()}
   else if(b.id==='revBtn')review();
@@ -919,7 +923,7 @@ const STEPS=[
  {s:'#depts',t:'Działy',x:'Tu przełączasz widok: wszystkie działy albo jeden. Własne działy dodajesz w „Ustawieniach” na dole strony.'},
  {s:'#q',t:'Szukaj i sortuj',x:'W LOP i Personalnych wpisz słowo, osobę albo dział – lista od razu się zawęża. Pod spodem „Sortuj: Termin / Dział” – po działach lista jest pogrupowana w kolorach działów.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Pięć widoków',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Kalendarz – wszystko z terminem w siatce miesiąca. Checklista – listy do odhaczania (jednorazowe, codzienne, miesięczne, roczne). LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy, z okresem „Ważne od – do”.'},
- {s:'.cal',t:'Kalendarz',x:'Wszystkie zadania z terminem w siatce miesiąca, w kolorach działów. Soboty są niebieskawe, niedziele i święta czerwonawe (z nazwą święta). Okres „Ważne od – do” z Personalnych biegnie paskiem przez kolejne dni. Stuknij dzień – pod spodem lista tego dnia i „+ Dodaj” z gotową datą. ‹ › zmienia miesiąc, „Sortuj: Dział” grupuje listę.',do:()=>{shut();const v=document.querySelector('#nav [data-v="cal"]');if(v)v.click()}},
+ {s:'.cal',t:'Kalendarz',x:'Wszystkie zadania z terminem w siatce miesiąca, w kolorach działów. Soboty są niebieskawe, niedziele i święta czerwonawe (z nazwą święta). Okres „Ważne od – do” z Personalnych biegnie paskiem przez kolejne dni. Stuknij dzień – pod spodem lista tego dnia i „+ Dodaj” z gotową datą. ‹ › zmienia miesiąc, „Sortuj: Dział” grupuje listę. „Eksportuj do kalendarza” zapisuje wszystkie otwarte zadania jako plik .ics – iPhone i Outlook dodadzą je do swojego kalendarza. „Kopiuj miesiąc jako tekst” – lista do wklejenia w mail.',do:()=>{shut();const v=document.querySelector('#nav [data-v="cal"]');if(v)v.click()}},
  {s:'#ckIn',t:'Checklista',x:'Wpisz pozycję i Enter. Pod polem wybierasz: Jednorazowa (odhaczasz i znika po „Wyczyść”), Codziennie, Co miesiąc albo Co rok – te wracają same w kolejnym dniu / miesiącu / roku. Każde odhaczenie zapisuje się z datą w rejestrze (Excel). Stuknij tekst – zmienisz treść lub powtarzanie.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
  {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie (w LOP i Na dziś). Otwieram formularz…',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne (pracownik, sprawa, „Ważne od” i „Ważne do” – w kalendarzu jako zakres). Pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
@@ -1019,15 +1023,33 @@ function sendMail(i){
   go('mailto:'+(i.mail||'').replace(/[^\w.+@-]/g,'')+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(lines.join('\n')))}
 function icsEsc(t){return String(t||'').replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n')}
 function fold(l){const out=[];while(l.length>73){out.push(l.slice(0,73));l=' '+l.slice(73)}out.push(l);return out.join('\r\n')}
-function addCal(i){if(!i.due)return;const d=i.due.replace(/-/g,''),n=add(i.due,1).replace(/-/g,''),st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
-  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ORSAT//PL','METHOD:PUBLISH','BEGIN:VEVENT','UID:'+i.id+'@orsat','DTSTAMP:'+st,
-    'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+icsEsc(APPNAME+': '+i.title),
-    'DESCRIPTION:'+icsEsc([i.dept&&'Dział: '+i.dept,i.owner&&'Odpowiada: '+i.owner,i.note].filter(Boolean).join('\n')),
-    'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(i.title),'TRIGGER:-PT15H','END:VALARM','END:VEVENT','END:VCALENDAR'].map(fold).join('\r\n');
-  const blob=new Blob([ics],{type:'text/calendar'});
-  if(DL){download(blob,'OnTrack_'+i.due+'.ics');return}
+function calRange(i){const sp=calSpan(i);if(!sp.length)return null;const ds=sp.map(x=>x.ds).sort();return [ds[0],ds[ds.length-1]]}
+function vevent(i,st,alarm){const r=calRange(i);if(!r)return[];const t1=String(i.title||'').split('\n')[0];
+  return ['BEGIN:VEVENT','UID:'+i.id+'@ontrack','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+r[0].replace(/-/g,''),'DTEND;VALUE=DATE:'+add(r[1],1).replace(/-/g,''),
+    'SUMMARY:'+icsEsc((i.done?'✓ ':'')+t1+(i.mode==='personal'&&i.cat?' – '+i.cat:'')),
+    'DESCRIPTION:'+icsEsc([i.dept&&'Dział: '+i.dept,i.owner&&'Odpowiada: '+i.owner,i.valid&&('Ważne '+(i.vfrom?'od '+fmt(i.vfrom)+' ':'')+'do '+fmt(i.valid)),i.note].filter(Boolean).join('\n')),
+    ...(i.dept?['CATEGORIES:'+icsEsc(i.dept)]:[]),'TRANSP:TRANSPARENT',
+    ...(alarm&&!i.done?['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(t1),'TRIGGER:-PT15H','END:VALARM']:[]),'END:VEVENT']}
+const icsWrap=ev=>['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//OnTrack//PL','METHOD:PUBLISH','X-WR-CALNAME:'+icsEsc(APPNAME),...ev,'END:VCALENDAR'].map(fold).join('\r\n');
+const icsStamp=()=>new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+function giveIcs(ics,name){const blob=new Blob([ics],{type:'text/calendar'});
+  if(DL){download(blob,name);return}
   if(/iPhone|iPad|iPod/.test(navigator.userAgent)){go(URL.createObjectURL(blob));return}
-  download0(blob,'OnTrack_'+i.due+'.ics')}
+  download0(blob,name)}
+function addCal(i){if(!calRange(i))return;giveIcs(icsWrap(vevent(i,icsStamp(),true)),'OnTrack_'+i.due+'.ics')}
+function calExportAll(){const list=calItems().filter(i=>!i.done);if(!list.length){snack('Brak zadań z terminem do eksportu',null);return}
+  const st=icsStamp();giveIcs(icsWrap(list.flatMap(i=>vevent(i,st,false))),'OnTrack_kalendarz_'+TODAY+'.ics');
+  snack('Kalendarz: '+list.length+' '+(list.length===1?'zadanie':'zadań')+' do zaimportowania',null)}
+function calText(){const y=+calM.slice(0,4),m=+calM.slice(5,7)-1,first=calM+'-01',last=iso(new Date(y,m+1,0)),rows=[];
+  calItems().forEach(i=>{const r=calRange(i);if(!r||r[1]<first||r[0]>last)return;rows.push([r[0],r[1],i])});
+  rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:deptRank(a[2])-deptRank(b[2]));
+  const lines=[APPNAME+' – '+MONTHS[m]+' '+y+(dept!=='all'?' – '+dept:''),''];
+  rows.forEach(([a,b,i])=>lines.push((a===b?fmt(a):fmt(a)+'–'+fmt(b))+'  '+String(i.title).split('\n')[0]+(i.mode==='personal'&&i.cat?' ('+i.cat+')':'')+(i.dept?' · '+i.dept:'')+(i.owner?' · '+i.owner:'')+(i.done?' · zamknięte':late(i)?' · PO TERMINIE':'')));
+  if(!rows.length)lines.push('Brak zadań w tym miesiącu.');return lines.join('\n')}
+function calCopy(){const t=calText();const ok=()=>snack('Skopiowano miesiąc – wklej w mailu lub Teams',null);
+  const fb=()=>{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
+    let r=false;try{r=document.execCommand('copy')}catch(e){}a.remove();if(r)ok();else{download(new Blob([t],{type:'text/plain'}),'OnTrack_'+calM+'.txt')}};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb()}
 const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(blob)});
 async function backupJson(){let att=[];try{const ids=new Set(items.map(i=>i.id));for(const a of await attAll())if(ids.has(a.item))att.push({k:a.k,item:a.item,t:a.t,name:a.name,data:await b64(a.blob)})}catch(e){}
   return JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,dcol:DCOL,items,checklog:CLOG,att})}
