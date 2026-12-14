@@ -173,6 +173,7 @@ textarea.in{min-height:70px;resize:vertical}
 .archok{text-align:center;padding:8px 4px}.archok .tick{width:64px;height:64px;margin:8px auto 4px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:34px;line-height:64px}.archok p{line-height:1.5}
 .ckh{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.ckh span{font-size:13px;color:var(--mut);font-weight:400}
 .ckcy{margin:-4px 0 6px}.ckedit{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.ckedit .ckin{flex:1 1 160px}.ckcyc{flex:0 0 auto;margin:0;min-height:40px;width:auto}
+.testbar{background:#7a1f10;color:#fff;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px;font-weight:600}.testbar button{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;padding:0}
 </style>
 </head>
 <body>
@@ -195,6 +196,13 @@ textarea.in{min-height:70px;resize:vertical}
 <div class="lb" id="lb" hidden role="dialog" aria-label="Zdjęcie"><img id="lbImg" alt="Zdjęcie" draggable="false"><span class="lbn" id="lbN"></span><button type="button" class="lbx" data-lb="x" aria-label="Zamknij">✕</button><button type="button" class="lbp" data-lb="p" aria-label="Poprzednie zdjęcie">‹</button><button type="button" class="lbp nx" data-lb="n" aria-label="Następne zdjęcie">›</button></div>
 <div class="rev" id="rev" hidden><div class="in-rev" id="revIn"></div></div>
 
+<script>
+// tryb testowy: sztuczna data (Ustawienia → Tryb testowy)
+(function(){let t=null;try{t=localStorage.getItem('orsat-testdate')}catch(e){}if(!t||!/^\d{4}-\d{2}-\d{2}$/.test(t))return;
+  const R=Date,now=R.now(),d=new R(now),tgt=new R(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),d.getHours(),d.getMinutes(),d.getSeconds()),off=tgt-d;
+  class F extends R{constructor(...a){if(a.length===0)super(R.now()+off);else super(...a)}static now(){return R.now()+off}}
+  window.Date=F;window.__testDate=t})();
+</script>
 <script>
 {
 const LKEY='orsat-listy';
@@ -465,6 +473,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='bulkBtn')bulkSheet();
   else if(b.id==='meetBtn')meetOpen();
   else if(b.id==='archBtn'||b.id==='archNow')archSheet();
+  else if(b.id==='testOff'){try{localStorage.removeItem('orsat-testdate')}catch(e){}location.reload()}
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
   r.onload=()=>{let o,a;try{o=JSON.parse(r.result);a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0}catch(err){snack('To nie jest plik kopii',null);return}
@@ -869,6 +878,8 @@ function listsSheet(){const box=(k,title,arr,ph)=>'<label>'+title+'</label><div 
   $('sheet').innerHTML='<div class="grab"></div><h3>Ustawienia</h3><label for="l-name">Nazwa aplikacji</label><input class="in" id="l-name" maxlength="30" value="'+esc(APPNAME)+'" placeholder="OnTrack">'+box('depts','Działy',DEPTS,'Nowy dział')+box('cats','Sprawy w Personalnych',CATS,'Nowa sprawa')+
     '<label>Ludzie</label><div class="lst" data-l="people">'+PEOPLE.map(p=>prow(p)).join('')+
     '<div class="prow pnew">'+pfields({name:'',mail:'',dept:''})+'<button type="button" class="btn" data-padd>Dodaj</button></div></div>'+
+    '<label for="l-test">Tryb testowy – sztuczna data</label><p class="lnote">Do sprawdzania checklist dziennych/miesięcznych i przypomnień. Wszystko, co zrobisz w tym trybie, zapisze się z tą datą – po testach wróć do dzisiaj.</p>'+
+    '<div class="lrow"><input class="in" type="date" id="l-test" value="'+TODAY+'"><button type="button" class="btn" data-tset>Ustaw</button></div>'+(window.__testDate?'<button type="button" class="btn red wide" data-toff>Wróć do prawdziwej daty</button>':'')+
     (IS_ANDROID?androidBox():(()=>{const [st,msg]=badgeState();return '<label>Licznik na ikonce</label><p class="lnote" id="bdgMsg">'+esc(msg)+'</p>'+(st==='ask'?'<button type="button" class="btn wide" data-bdg>Włącz licznik na ikonce</button>':'')})())+
     '<p class="lnote">Dział osoby wybierasz z działów powyżej. Zmiana nazwy przenosi wszystkie punkty. Usunięty dział: jego punkty trafią do „Do rozdzielenia”.</p><button type="button" class="btn main wide" data-lsave>Zapisz</button>';
   $('ov').hidden=false}
@@ -878,6 +889,8 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
     if(!turnOn){try{localStorage.setItem(NKEY,'0')}catch(e){}fin();return}
     Promise.resolve(Notification.permission==='granted'?'granted':Notification.requestPermission()).then(r=>{if(r==='granted'){try{localStorage.setItem(NKEY,'1')}catch(e){}}fin()}).catch(fin);return}
   if(b.hasAttribute('data-bdg')){Notification.requestPermission().then(()=>{const [st,msg]=badgeState();$('bdgMsg').textContent=msg;if(st!=='ask')b.remove();iconBadge()}).catch(()=>{});return}
+  if(b.hasAttribute('data-tset')){const v=$('l-test').value;if(!v)return;try{localStorage.setItem('orsat-testdate',v)}catch(e){}location.reload();return}
+  if(b.hasAttribute('data-toff')){try{localStorage.removeItem('orsat-testdate')}catch(e){}location.reload();return}
   if(b.hasAttribute('data-ladd')){const inp=b.previousElementSibling,v=inp.value.trim();if(!v)return;
     inp.parentNode.insertAdjacentHTML('beforebegin','<div class="lrow"><input class="in" data-orig="" value="'+esc(v)+'"><button type="button" class="btn" data-ldel>Usuń</button></div>');inp.value='';inp.focus();syncDeptSelects()}
   else if(b.hasAttribute('data-padd')){const r=b.parentNode,n=r.querySelector('[data-pn]').value.trim();if(!n){r.querySelector('[data-pn]').focus();return}
@@ -950,7 +963,7 @@ function androidBox(){const den='Notification' in window&&Notification.permissio
 function badgeState(){if(!('setAppBadge' in navigator)||!('Notification' in window))return ['off','Działa tylko w aplikacji dodanej do ekranu początkowego iPhone’a (iOS 16.4 lub nowszy).'];
   if(Notification.permission==='granted')return ['on','Włączony – ikonka pokazuje liczbę zaległych i nierozdzielonych punktów.'];
   if(Notification.permission==='denied')return ['denied','Zablokowany. Włącz: Ustawienia iPhone’a → Powiadomienia → '+APPNAME+'.'];return ['ask','Wyłączony.']}
-const render0=render;render=function(){render0();iconBadge();if(monthDue()){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Nowy miesiąc – zarchiwizuj poprzedni i wyczyść zamknięte.</span><button id="archNow">Zamknij miesiąc</button></div>')}else if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
+const render0=render;render=function(){render0();if(window.__testDate){$('main').insertAdjacentHTML('afterbegin','<div class="testbar" role="status">Tryb testowy · data '+window.__testDate.split('-').reverse().join('.')+' · <button type="button" id="testOff">wróć do dzisiaj</button></div>')}iconBadge();if(monthDue()){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Nowy miesiąc – zarchiwizuj poprzedni i wyczyść zamknięte.</span><button id="archNow">Zamknij miesiąc</button></div>')}else if(backupDue()&&!$('bkBar')){const m=$('main');m.insertAdjacentHTML('afterbegin','<div class="bk" id="bkBar"><span>Minął tydzień od kopii danych.</span><button id="bkNow">Zrób kopię</button></div>')}};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 }
