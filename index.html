@@ -546,7 +546,7 @@ function exportXlsx(){download(xlsxBlob(),'OnTrack_'+TODAY+'.xlsx')}
 function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
   const sh=[
     ['Checklista',['Pozycja','Powtarzanie','Dział','Status','Otwarto','Ostatnio wykonano','Notatka'],of('checklist').map(i=>[i.title,CYC[i.cyc||''],i.dept,ckDone(i)?(i.cyc?'wykonane w tym okresie':'zamknięte'):'otwarte',dt(i.created),dt(i.doneAt),i.note]),[48,14,14,20,17,17,40]],
-    ['Rejestr checklist',['Wykonano (data i godzina)','Pozycja','Powtarzanie','Dział','Okres'],CLOG.slice().sort((a,b)=>a.at<b.at?1:-1).map(x=>[dt(x.at),x.title,CYC[x.cyc||''],x.dept,x.per]),[22,48,14,14,12]],
+    ['Rejestr checklist',['Pozycja','Powtarzanie','Dział','Okres','Rozpoczęto','Zakończono','Status'],regRows().map(r=>[r.t,CYC[r.c||''],r.d,r.p,dt(r.s),dt(r.e),r.st]),[44,14,14,12,17,17,13]],
     ['LOP',['Punkt','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,8,13,10,11,17,17,40]],
     ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,11,17,17,40]]];
   const files=[
@@ -718,7 +718,7 @@ async function archClean(btn){if(!archGot)return;
   archArm=false;const gone=items.filter(i=>i.done),ids=new Set(gone.map(i=>i.id));
   items=items.filter(i=>!i.done);save();
   try{for(const a of await attAll())if(ids.has(a.item))await attDel(a.k)}catch(e){}
-  CLOG=CLOG.filter(x=>(x.at||'')>=MON);saveClog();
+  CLOG=CLOG.filter(x=>(x.at||'')>=MON||(x.cyc&&x.per===perKey(x.cyc)));saveClog();
   try{localStorage.setItem(AKEY,MON)}catch(e){}
   render();const op=items.length;
   $('sheet').innerHTML='<div class="grab"></div><div class="archok"><div class="tick" aria-hidden="true">✓</div><h3>Miesiąc zamknięty</h3>'+
@@ -736,6 +736,19 @@ const saveClog=()=>{try{localStorage.setItem(CLKEY,JSON.stringify(CLOG))}catch(e
 const perKey=c=>c==='d'?TODAY:c==='m'?TODAY.slice(0,7):c==='y'?TODAY.slice(0,4):'';
 const ckDone=i=>i.cyc?i.doneFor===perKey(i.cyc):!!i.done;
 let ckCyc='';
+// rejestr: osobny wiersz na każdy dzień / miesiąc / rok od dodania pozycji
+function regRows(){const rows=[],arch=(()=>{try{return localStorage.getItem(AKEY)||''}catch(e){return''}})(),archStart=arch?new Date(+arch.slice(0,4),+arch.slice(5,7)-1,1):null;
+  const logOf=(id,per)=>CLOG.find(x=>x.id===id&&x.per===per),known=new Set();
+  items.filter(i=>i.mode==='checklist').forEach(i=>{known.add(i.id);const cr=new Date(i.created||Date.now());
+    if(!i.cyc){rows.push({t:i.title,c:'',d:i.dept||'',p:'',s:i.created,e:i.done?i.doneAt:'',st:i.done?'wykonane':'otwarte'});return}
+    const now=new Date(),lo=archStart&&archStart>cr?archStart:cr;
+    let ps=i.cyc==='d'?new Date(cr.getFullYear(),cr.getMonth(),cr.getDate()):i.cyc==='m'?new Date(cr.getFullYear(),cr.getMonth(),1):new Date(cr.getFullYear(),0,1);
+    for(let n=0;ps<=now&&n<4000;n++){const pe=i.cyc==='d'?new Date(ps.getFullYear(),ps.getMonth(),ps.getDate()+1):i.cyc==='m'?new Date(ps.getFullYear(),ps.getMonth()+1,1):new Date(ps.getFullYear()+1,0,1);
+      if(pe>lo){const per=iso(ps).slice(0,i.cyc==='d'?10:i.cyc==='m'?7:4),L=logOf(i.id,per),start=ps<cr?cr:ps;
+        rows.push({t:i.title,c:i.cyc,d:i.dept||'',p:per,s:start.toISOString(),e:L?L.at:'',st:L?'wykonane':(pe>now?'w trakcie':'niewykonane')})}
+      ps=pe}});
+  CLOG.filter(x=>!known.has(x.id)).forEach(x=>rows.push({t:x.title,c:x.cyc,d:x.dept||'',p:x.per,s:'',e:x.at,st:'wykonane (pozycja usunięta)'}));
+  return rows.sort((a,b)=>{const x=a.s||a.e||'',y=b.s||b.e||'';return x<y?1:x>y?-1:a.t.localeCompare(b.t,'pl')})}
 function renderChecklist(){const mine=items.filter(i=>i.mode==='checklist'&&(dept==='all'||!i.dept||i.dept===dept));
   const row=i=>{const dn=ckDone(i),last=i.cyc?CLOG.filter(x=>x.id===i.id).slice(-1)[0]:null;
     const meta=i.cyc?CYC[i.cyc].toLowerCase()+(last?' · ostatnio '+dtPL(last.at):' · jeszcze nie wykonano'):'otwarto '+dtPL(i.created)+(i.done&&i.doneAt?' · zamknięto '+dtPL(i.doneAt):'');
