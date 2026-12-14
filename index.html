@@ -170,9 +170,11 @@ textarea.in{min-height:70px;resize:vertical}
 @media (min-width:1000px) and (hover:hover){.card:hover{box-shadow:0 2px 10px rgba(21,19,17,.08)}}
 .opened{margin:-6px 0 10px;color:var(--mut);font-size:13px}.ckd{display:block;font-size:12px;color:var(--mut);text-decoration:none;margin-top:2px}.ck.dn .ckd{text-decoration:none}
 .arch{margin:0 0 14px;padding-left:20px;line-height:1.6}.btn.wide+.btn.wide{margin-top:8px}.btn:disabled{opacity:.4}
+.archok{text-align:center;padding:8px 4px}.archok .tick{width:64px;height:64px;margin:8px auto 4px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:34px;line-height:64px}.archok p{line-height:1.5}
+.ckh{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.ckh span{font-size:13px;color:var(--mut);font-weight:400}
+.ckcy{margin:-4px 0 6px}.ckedit{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.ckedit .ckin{flex:1 1 160px}.ckcyc{flex:0 0 auto;margin:0;min-height:40px;width:auto}
 </style>
 </head>
-<script src="js/cad-cursor.js"></script>
 <body>
 <div class="app">
   <header>
@@ -384,7 +386,7 @@ function drawSheet(ex){
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
   if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-due'))draft.due=v('f-due')}
-const closeSheet=()=>{if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
+const closeSheet=()=>{RS=null;rsArm=false;if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const seg=b.closest('[data-seg]');
@@ -465,9 +467,46 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='archBtn'||b.id==='archNow')archSheet();
   else if(b.id==='rs')$('rsIn').click();});
 $('rsIn').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const o=JSON.parse(r.result),a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0;
-    if(Array.isArray(o.att))o.att.forEach(x=>{if(x&&x.k&&x.item&&/^data:/.test(x.data||''))fetch(x.data).then(r=>r.blob()).then(blob=>attPut({k:x.k,item:x.item,t:x.t||nowISO(),name:x.name,blob})).catch(()=>{})});
-    const before=items;items=a;if(Array.isArray(o.depts)&&Array.isArray(o.cats)){DEPTS=o.depts;CATS=o.cats;if(Array.isArray(o.people))PEOPLE=o.people;if(typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30);saveL();applyName()}save();render();snack('Wczytano kopię: '+a.length+' punktów',()=>{items=before;save()})}catch(err){snack('To nie jest plik kopii',null)}};r.readAsText(f)});
+  r.onload=()=>{let o,a;try{o=JSON.parse(r.result);a=Array.isArray(o)?o:o.items;if(!Array.isArray(a)||a.some(i=>!i||!i.id||!i.title||!i.mode))throw 0}catch(err){snack('To nie jest plik kopii',null);return}
+    rsSheet(o,a)};r.readAsText(f)});
+// --- wczytanie kopii: sprawdzanie dubli ---
+let RS=null;
+const rsKey=i=>i.mode+'|'+String(i.title||'').trim().toLowerCase()+'|'+(i.created||'');
+function rsAnalyze(a){const seen=new Set(),inFile=[];let dupFile=0;
+  a.forEach(b=>{const k=b.id+'#'+rsKey(b);if(seen.has(b.id)||seen.has(rsKey(b))){dupFile++;return}seen.add(b.id);seen.add(rsKey(b));inFile.push(b)});
+  const byI=new Map(items.map(i=>[i.id,i])),byK=new Map(items.map(i=>[rsKey(i),i])),R={nowe:[],same:[],newer:[],older:[],dupFile,matched:new Set()};
+  inFile.forEach(b=>{const c=byI.get(b.id)||byK.get(rsKey(b));if(!c){R.nowe.push(b);return}R.matched.add(c.id);
+    if(JSON.stringify(c)===JSON.stringify(b))R.same.push(b);else if((b.touched||'')>(c.touched||''))R.newer.push([c,b]);else R.older.push(b)});
+  R.extra=items.filter(i=>!R.matched.has(i.id)).length;R.total=inFile.length;return R}
+function rsSheet(o,a){const R=rsAnalyze(a);RS={o,a,R};draft=null;$('sheet').dataset.id='';
+  const li=(n,t)=>'<li><b>'+n+'</b> '+t+'</li>';
+  $('sheet').innerHTML='<div class="grab"></div><h3>Wczytaj kopię</h3>'+
+    '<p class="lnote">Kopia z '+esc(o&&o.saved?dtPL(o.saved):'nieznanej daty')+' · '+a.length+' punktów. Sprawdziłem, co już masz:</p>'+
+    '<ul class="arch">'+li(R.nowe.length,'nowych – zostaną dodane')+li(R.same.length,'już są, identyczne – pominę (bez dubli)')+
+      (R.newer.length?li(R.newer.length,'są, ale w kopii nowsze – podmienię na nowsze'):'')+(R.older.length?li(R.older.length,'są, a u Ciebie nowsze – zostawię Twoje'):'')+
+      (R.dupFile?li(R.dupFile,'zdublowanych w samym pliku – pominę'):'')+li(R.extra,'tylko u Ciebie (nie ma ich w kopii) – zostają')+'</ul>'+
+    '<button type="button" class="btn main wide" data-rs="merge">Połącz bez dubli</button>'+
+    '<button type="button" class="btn red wide" data-rs="replace">Zastąp wszystko kopią</button>'+
+    '<p class="lnote" id="rsMsg">„Zastąp” usuwa obecną listę i wstawia dokładnie to, co w kopii (np. na nowym telefonie).</p>';
+  $('ov').hidden=false}
+function rsLog(o,replace){if(!o||!Array.isArray(o.checklog))return;if(replace)CLOG=o.checklog.slice();else{const k=x=>x.id+'|'+x.at,have=new Set(CLOG.map(k));o.checklog.forEach(x=>{if(x&&x.at&&!have.has(k(x)))CLOG.push(x)})}saveClog()}
+function rsLists(o,replace){if(!o||!Array.isArray(o.depts)||!Array.isArray(o.cats))return;
+  if(replace){DEPTS=o.depts;CATS=o.cats;if(Array.isArray(o.people))PEOPLE=o.people;if(typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30)}
+  else{o.depts.forEach(d=>{if(d&&!DEPTS.includes(d))DEPTS.push(d)});o.cats.forEach(c=>{if(c&&!CATS.includes(c))CATS.push(c)});
+    (o.people||[]).forEach(p=>{if(!p||!p.name)return;const c=personBy(p.name);if(!c)PEOPLE.push({name:p.name,mail:p.mail||'',dept:p.dept||''});else{if(!c.mail&&p.mail)c.mail=p.mail;if(!c.dept&&p.dept)c.dept=p.dept}});
+    if(APPNAME==='OnTrack'&&typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30)}
+  saveL();applyName()}
+function rsAtts(o,ids){if(!Array.isArray(o&&o.att))return;attAll().then(have=>{const hk=new Set(have.map(x=>x.k));
+  o.att.forEach(x=>{if(x&&x.k&&x.item&&!hk.has(x.k)&&(!ids||ids.has(x.item))&&/^data:/.test(x.data||''))fetch(x.data).then(r=>r.blob()).then(blob=>attPut({k:x.k,item:x.item,t:x.t||nowISO(),name:x.name,blob})).catch(()=>{})})}).catch(()=>{})}
+let rsArm=false;
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-rs]');if(!b||!RS)return;const {o,a,R}=RS,before=items.slice(),bl=JSON.stringify({DEPTS,CATS,PEOPLE,APPNAME});
+  const undo=()=>{items=before;const L=JSON.parse(bl);DEPTS=L.DEPTS;CATS=L.CATS;PEOPLE=L.PEOPLE;APPNAME=L.APPNAME;saveL();applyName()};
+  if(b.dataset.rs==='merge'){const rep=new Map(R.newer.map(([c,n])=>[c.id,n]));items=items.map(i=>rep.has(i.id)?rep.get(i.id):i).concat(R.nowe);
+    rsLists(o,false);rsLog(o,false);rsAtts(o,null);RS=null;save();closeSheet();render();
+    snack('Połączono: +'+R.nowe.length+' nowych'+(R.newer.length?', '+R.newer.length+' podmienionych':'')+', '+(R.same.length+R.dupFile)+' dubli pominiętych',undo);return}
+  if(b.dataset.rs==='replace'){if(!rsArm){rsArm=true;b.textContent='Na pewno? Zastąp '+items.length+' obecnych';setTimeout(()=>{if(rsArm&&b.isConnected){rsArm=false;b.textContent='Zastąp wszystko kopią'}},6000);return}
+    rsArm=false;const seen=new Set();items=a.filter(i=>{if(seen.has(i.id))return false;seen.add(i.id);return true});
+    rsLists(o,true);rsLog(o,true);rsAtts(o,null);RS=null;save();closeSheet();render();snack('Wczytano kopię: '+items.length+' punktów',undo)}});
 let DL=null;try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(d=>{DL=d},()=>{})}catch(e){}
 function download(blob,name){
   if(DL){DL.save({filename:name,data:blob}).catch(e=>{if(!e||e.code!=='declined')snack('Nie udało się zapisać pliku',null)});return}
@@ -497,7 +536,8 @@ function sheetXml(cols,rows,w){const all=[cols,...rows];
 function exportXlsx(){download(xlsxBlob(),'OnTrack_'+TODAY+'.xlsx')}
 function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
   const sh=[
-    ['Checklista',['Pozycja','Dział','Status','Otwarto','Zamknięto','Notatka'],of('checklist').map(i=>[i.title,i.dept,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,11,17,17,40]],
+    ['Checklista',['Pozycja','Powtarzanie','Dział','Status','Otwarto','Ostatnio wykonano','Notatka'],of('checklist').map(i=>[i.title,CYC[i.cyc||''],i.dept,ckDone(i)?(i.cyc?'wykonane w tym okresie':'zamknięte'):'otwarte',dt(i.created),dt(i.doneAt),i.note]),[48,14,14,20,17,17,40]],
+    ['Rejestr checklist',['Wykonano (data i godzina)','Pozycja','Powtarzanie','Dział','Okres'],CLOG.slice().sort((a,b)=>a.at<b.at?1:-1).map(x=>[dt(x.at),x.title,CYC[x.cyc||''],x.dept,x.per]),[22,48,14,14,12]],
     ['LOP',['Punkt','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,8,13,10,11,17,17,40]],
     ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,11,17,17,40]]];
   const files=[
@@ -640,14 +680,14 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 // sprzątanie osieroconych załączników
 attAll().then(a=>{const ids=new Set(items.map(i=>i.id));a.filter(x=>!ids.has(x.item)).forEach(x=>attDel(x.k))}).catch(()=>{});
 applyName();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastNotif=null;iconBadge()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(iso(new Date())!==TODAY){location.reload();return}lastNotif=null;iconBadge()}});
 const dtPL=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return'';const z=n=>String(n).padStart(2,'0');return z(d.getDate())+'.'+z(d.getMonth()+1)+'.'+d.getFullYear()+' '+z(d.getHours())+':'+z(d.getMinutes())};
 // --- zamknięcie miesiąca: archiwum ZIP (kopia JSON + Excel), potem czyszczenie zamkniętych ---
 const AKEY='orsat-archiwum',MON=TODAY.slice(0,7);
 const prevMonthDone=()=>items.some(i=>i.done&&i.doneAt&&dtPL(i.doneAt)&&(()=>{const d=new Date(i.doneAt);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})()<MON);
 const monthDue=()=>{let a='';try{a=localStorage.getItem(AKEY)||''}catch(e){}return a<MON&&prevMonthDone()};
 let archGot=false;
-function archSheet(){const closed=items.filter(i=>i.done),open=items.filter(i=>!i.done);archGot=false;draft=null;$('sheet').dataset.id='';
+function archSheet(){archArm=false;const closed=items.filter(i=>i.done),open=items.filter(i=>!i.done);archGot=false;draft=null;$('sheet').dataset.id='';
   $('sheet').innerHTML='<div class="grab"></div><h3>Zamknij miesiąc</h3>'+
     '<p class="lnote">Archiwum to jeden plik ZIP z pełną kopią (JSON, ze zdjęciami) i Excelem. Potem zamknięte punkty znikają z aplikacji, a otwarte zostają i lecą dalej – jak nowa baza na kolejny miesiąc.</p>'+
     '<ul class="arch"><li><b>'+closed.length+'</b> zamkniętych – trafią do archiwum i zostaną usunięte</li><li><b>'+open.length+'</b> otwartych – zostają</li></ul>'+
@@ -663,35 +703,66 @@ async function archZip(btn){btn.disabled=true;btn.textContent='Pakuję…';
     archGot=true;btn.textContent='1. Archiwum pobrane ✓';btn.classList.remove('main');const c=$('sheet').querySelector('[data-arch=clean]');if(c)c.disabled=false;
     $('archMsg').textContent='Sprawdź, czy plik się zapisał, potem wyczyść zamknięte.'}
   catch(e){btn.disabled=false;btn.textContent='1. Pobierz archiwum ZIP';snack('Nie udało się zrobić archiwum',null)}}
-async function archClean(){if(!archGot)return;const gone=items.filter(i=>i.done),ids=new Set(gone.map(i=>i.id));
+let archArm=false;
+async function archClean(btn){if(!archGot)return;
+  if(!archArm){archArm=true;const n=items.filter(i=>i.done).length;btn.textContent='Na pewno? Usuń '+n+' zamkniętych';$('archMsg').textContent='Stuknij jeszcze raz, żeby potwierdzić. Tego nie da się cofnąć w aplikacji – masz to w archiwum.';setTimeout(()=>{if(archArm&&btn.isConnected){archArm=false;btn.textContent='2. Wyczyść zamknięte';$('archMsg').textContent='Sprawdź, czy plik się zapisał, potem wyczyść zamknięte.'}},6000);return}
+  archArm=false;const gone=items.filter(i=>i.done),ids=new Set(gone.map(i=>i.id));
   items=items.filter(i=>!i.done);save();
   try{for(const a of await attAll())if(ids.has(a.item))await attDel(a.k)}catch(e){}
+  CLOG=CLOG.filter(x=>(x.at||'')>=MON);saveClog();
   try{localStorage.setItem(AKEY,MON)}catch(e){}
-  closeSheet();render();snack('Nowy miesiąc: usunięto '+gone.length+' zamkniętych, zostało '+items.length+' otwartych',null)}
-$('sheet').addEventListener('click',e=>{const b=e.target.closest('[data-arch]');if(!b)return;if(b.dataset.arch==='zip')archZip(b);else archClean()});
+  render();const op=items.length;
+  $('sheet').innerHTML='<div class="grab"></div><div class="archok"><div class="tick" aria-hidden="true">✓</div><h3>Miesiąc zamknięty</h3>'+
+    '<p>Zarchiwizowano i usunięto <b>'+gone.length+'</b> zamkniętych '+(gone.length===1?'punkt':'punktów')+'.<br>Na nowy miesiąc przechodzi <b>'+op+'</b> otwartych.</p>'+
+    '<p class="lnote">Archiwum: OnTrack_archiwum_'+TODAY+'.zip – trzymaj je w Plikach lub na OneDrive. Żeby coś odzyskać: rozpakuj i wczytaj plik JSON przez „Wczytaj kopię” → „Połącz bez dubli”.</p>'+
+    '<button type="button" class="btn main wide" data-archdone>Gotowe</button></div>'}
+$('sheet').addEventListener('click',e=>{if(e.target.closest('[data-archdone]')){closeSheet();render();return}const b=e.target.closest('[data-arch]');if(!b)return;if(b.dataset.arch==='zip')archZip(b);else archClean(b)});
 // --- checklista: szybka lista do odhaczania ---
 let ckEdit=null;
+// cykle: '' jednorazowa, d codziennie, m co miesiąc, y co rok
+const CYC={'':'Jednorazowa',d:'Codziennie',m:'Co miesiąc',y:'Co rok'},CYCS={d:'Codzienne',m:'Miesięczne',y:'Roczne','':'Jednorazowe'};
+const CLKEY='orsat-rejestr-checklist';
+let CLOG=(()=>{try{const a=JSON.parse(localStorage.getItem(CLKEY));return Array.isArray(a)?a:[]}catch(e){return[]}})();
+const saveClog=()=>{try{localStorage.setItem(CLKEY,JSON.stringify(CLOG))}catch(e){}};
+const perKey=c=>c==='d'?TODAY:c==='m'?TODAY.slice(0,7):c==='y'?TODAY.slice(0,4):'';
+const ckDone=i=>i.cyc?i.doneFor===perKey(i.cyc):!!i.done;
+let ckCyc='';
 function renderChecklist(){const mine=items.filter(i=>i.mode==='checklist'&&(dept==='all'||!i.dept||i.dept===dept));
-  const open=mine.filter(i=>!i.done).sort((a,b)=>(a.created<b.created?-1:1)),done=mine.filter(i=>i.done).sort((a,b)=>(a.doneAt>b.doneAt?-1:1));
-  const row=i=>'<li class="ck'+(i.done?' dn':'')+'"><button type="button" class="cb" data-ck="'+esc(i.id)+'" aria-pressed="'+i.done+'" aria-label="'+(i.done?'Przywróć':'Wykreśl')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
-    (ckEdit===i.id?'<input class="in ckin" id="ckEd" value="'+esc(i.title)+'" enterkeyhint="done" aria-label="Zmień treść">':'<span class="ckt" data-cked="'+esc(i.id)+'"><span class="ck1">'+esc(String(i.title||'').split('\n')[0])+'</span><small class="ckd">otwarto '+esc(dtPL(i.created))+(i.done&&i.doneAt?' · zamknięto '+esc(dtPL(i.doneAt)):'')+'</small></span>')+
-    '<button type="button" class="ckx" data-ckdel="'+esc(i.id)+'" aria-label="Usuń pozycję">✕</button></li>';
-  return '<h1>Checklista</h1><p class="lead">'+(open.length?open.length+' do zrobienia':'Wszystko wykreślone')+(done.length?' · '+done.length+' wykreślonych':'')+(dept!=='all'?' · '+esc(dept):'')+'</p>'+
+  const row=i=>{const dn=ckDone(i),last=i.cyc?CLOG.filter(x=>x.id===i.id).slice(-1)[0]:null;
+    const meta=i.cyc?CYC[i.cyc].toLowerCase()+(last?' · ostatnio '+dtPL(last.at):' · jeszcze nie wykonano'):'otwarto '+dtPL(i.created)+(i.done&&i.doneAt?' · zamknięto '+dtPL(i.doneAt):'');
+    return '<li class="ck'+(dn?' dn':'')+'"><button type="button" class="cb" data-ck="'+esc(i.id)+'" aria-pressed="'+dn+'" aria-label="'+(dn?'Cofnij wykonanie':'Odhacz')+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
+    (ckEdit===i.id?'<span class="ckedit"><input class="in ckin" id="ckEd" value="'+esc(i.title)+'" enterkeyhint="done" aria-label="Zmień treść"><select class="in ckcyc" id="ckEdC" aria-label="Powtarzanie">'+Object.entries(CYC).map(([k,l])=>'<option value="'+k+'"'+((i.cyc||'')===k?' selected':'')+'>'+l+'</option>').join('')+'</select><button type="button" class="btn" data-cksave>OK</button></span>'
+      :'<span class="ckt" data-cked="'+esc(i.id)+'"><span class="ck1">'+esc(String(i.title||'').split('\n')[0])+'</span><small class="ckd">'+esc(meta)+'</small></span>')+
+    '<button type="button" class="ckx" data-ckdel="'+esc(i.id)+'" aria-label="Usuń pozycję">✕</button></li>'};
+  const grp=c=>{const g=mine.filter(i=>(i.cyc||'')===c);if(!g.length)return'';const op=g.filter(i=>!ckDone(i)).sort((a,b)=>a.created<b.created?-1:1),dn=g.filter(ckDone).sort((a,b)=>(a.doneAt||'')>(b.doneAt||'')?-1:1);
+    return '<h2 class="ckh">'+CYCS[c]+'<span>'+(c?dn.length+'/'+g.length+' '+(c==='d'?'dziś':c==='m'?'w tym miesiącu':'w tym roku'):op.length+' do zrobienia')+'</span></h2><ul class="cklist">'+op.concat(dn).map(row).join('')+'</ul>'};
+  const once=mine.filter(i=>!i.cyc&&i.done).length,openAll=mine.filter(i=>!ckDone(i)).length;
+  return '<h1>Checklista</h1><p class="lead">'+(openAll?openAll+' do zrobienia':'Wszystko odhaczone')+(dept!=='all'?' · '+esc(dept):'')+'</p>'+
     '<form id="ckForm" class="ckadd"><input class="in" id="ckIn" placeholder="Dodaj pozycję…" enterkeyhint="done" autocomplete="off" aria-label="Nowa pozycja"><button class="btn main" type="submit">Dodaj</button></form>'+
-    '<ul class="cklist">'+open.map(row).join('')+'</ul>'+
-    (done.length?'<ul class="cklist">'+done.map(row).join('')+'</ul><button type="button" class="btn wide" id="ckClear">Wyczyść wykreślone ('+done.length+')</button>':'')}
-function ckSaveEdit(){const e=$('ckEd');if(!e||!ckEdit)return;const i=byId(ckEdit),v=e.value.trim();ckEdit=null;if(i&&v&&v!==i.title){i.title=v;i.titleHtml='';logIt(i,'Zmieniono treść')}save();render()}
+    '<div class="mrow ckcy" role="group" aria-label="Powtarzanie nowej pozycji">'+Object.entries(CYC).map(([k,l])=>'<button type="button" class="chip" data-ckc="'+k+'" aria-pressed="'+(ckCyc===k)+'">'+l+'</button>').join('')+'</div>'+
+    grp('d')+grp('m')+grp('y')+grp('')+
+    (once?'<button type="button" class="btn wide" id="ckClear">Wyczyść wykreślone jednorazowe ('+once+')</button>':'')+
+    '<p class="lnote">Każde odhaczenie zapisuje się z datą w rejestrze – Excel, zakładka „Rejestr checklist”. Codzienne wracają następnego dnia, miesięczne w nowym miesiącu, roczne w nowym roku.</p>'}
+function ckSaveEdit(){const e=$('ckEd');if(!e||!ckEdit)return;const i=byId(ckEdit),v=e.value.trim(),c=$('ckEdC')?$('ckEdC').value:(i&&i.cyc)||'';ckEdit=null;
+  if(i){if(v&&v!==i.title){i.title=v;i.titleHtml='';logIt(i,'Zmieniono treść')}if((i.cyc||'')!==c){i.cyc=c;i.doneFor='';if(c){i.done=false;i.doneAt=''}logIt(i,'Powtarzanie: '+CYC[c])}}save();render()}
+function ckToggle(i){const now=nowISO();
+  if(i.cyc){if(i.doneFor===perKey(i.cyc)){i.doneFor='';const k=CLOG.map(x=>x.id===i.id&&x.per===perKey(i.cyc)).lastIndexOf(true);if(k>=0)CLOG.splice(k,1);logIt(i,'Cofnięto wykonanie')}
+    else{i.doneFor=perKey(i.cyc);i.doneAt=now;CLOG.push({id:i.id,title:i.title,cyc:i.cyc,dept:i.dept||'',per:perKey(i.cyc),at:now});logIt(i,'Wykonano')}}
+  else{i.done=!i.done;i.doneAt=i.done?now:'';if(i.done)CLOG.push({id:i.id,title:i.title,cyc:'',dept:i.dept||'',per:'',at:now});else{const k=CLOG.map(x=>x.id===i.id).lastIndexOf(true);if(k>=0)CLOG.splice(k,1)}logIt(i,i.done?'Wykreślono':'Przywrócono')}
+  i.touched=now;saveClog();buzz();save();render()}
 $('main').addEventListener('submit',e=>{if(e.target.id!=='ckForm')return;e.preventDefault();const inp=$('ckIn'),v=inp.value.trim();if(!v)return;
-  items.push({id:uid(),att:0,mode:'checklist',title:v,dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:'',note:'',valid:'',done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Dodano'}]});
+  items.push({id:uid(),att:0,mode:'checklist',title:v,cyc:ckCyc,doneFor:'',dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:'',note:'',valid:'',done:false,doneAt:'',created:nowISO(),touched:nowISO(),moves:0,log:[{t:nowISO(),m:'Dodano'+(ckCyc?' ('+CYC[ckCyc].toLowerCase()+')':'')}]});
   save();buzz();render();$('ckIn').focus()});
-$('main').addEventListener('click',e=>{const b=e.target.closest('[data-ck],[data-ckdel],[data-cked],#ckClear');if(!b)return;e.stopPropagation();
-  if(b.dataset.ck){const i=byId(b.dataset.ck);if(!i)return;i.done=!i.done;i.doneAt=i.done?nowISO():'';logIt(i,i.done?'Wykreślono':'Przywrócono');buzz();save();render();return}
+$('main').addEventListener('click',e=>{const b=e.target.closest('[data-ck],[data-ckdel],[data-cked],[data-ckc],[data-cksave],#ckClear');if(!b)return;e.stopPropagation();
+  if(b.dataset.ck){const i=byId(b.dataset.ck);if(i)ckToggle(i);return}
+  if(b.dataset.ckc!==undefined){ckCyc=b.dataset.ckc;const v=$('ckIn')?$('ckIn').value:'';render();if($('ckIn')){$('ckIn').value=v;$('ckIn').focus()}return}
+  if(b.hasAttribute('data-cksave')){ckSaveEdit();return}
   if(b.dataset.ckdel){removeItem(b.dataset.ckdel);return}
   if(b.dataset.cked){ckEdit=b.dataset.cked;render();const e2=$('ckEd');if(e2){e2.focus();e2.setSelectionRange(e2.value.length,e2.value.length)}return}
-  if(b.id==='ckClear'){const before=items.slice();const n=items.filter(i=>i.mode==='checklist'&&i.done&&(dept==='all'||!i.dept||i.dept===dept)).length;
-    items=items.filter(i=>!(i.mode==='checklist'&&i.done&&(dept==='all'||!i.dept||i.dept===dept)));save();render();snack('Usunięto '+n+' wykreślonych',()=>{items=before})}},true);
+  if(b.id==='ckClear'){const before=items.slice(),gone=i=>i.mode==='checklist'&&!i.cyc&&i.done&&(dept==='all'||!i.dept||i.dept===dept);const n=items.filter(gone).length;
+    items=items.filter(i=>!gone(i));save();render();snack('Usunięto '+n+' wykreślonych (zostają w rejestrze)',()=>{items=before})}},true);
 $('main').addEventListener('keydown',e=>{if(e.target.id==='ckEd'){if(e.key==='Enter'){e.preventDefault();ckSaveEdit()}else if(e.key==='Escape'){ckEdit=null;render()}}});
-$('main').addEventListener('focusout',e=>{if(e.target.id==='ckEd')setTimeout(ckSaveEdit,0)});
+$('main').addEventListener('focusout',e=>{if(e.target.id==='ckEd'||e.target.id==='ckEdC')setTimeout(()=>{const a=document.activeElement;if(a&&(a.id==='ckEd'||a.id==='ckEdC'||a.hasAttribute&&a.hasAttribute('data-cksave')))return;ckSaveEdit()},0)});
 // --- tryb odprawy: szybkie dodawanie punktów jeden po drugim ---
 let M=null;
 function meetOpen(){M={dept:dept==='all'?(DEPTS[0]||''):dept,mode:'lop',owner:'',due:'',added:[]};draft=null;$('sheet').dataset.id='';meetDraw(true);$('ov').hidden=false}
@@ -749,7 +820,7 @@ const STEPS=[
  {s:'#depts',t:'Działy',x:'Tu przełączasz widok: wszystkie działy albo jeden. Własne działy dodajesz w „Ustawieniach” na dole strony.'},
  {s:'#q',t:'Szukaj',x:'W widokach Checklista, LOP i Personalne wpisz słowo, osobę albo dział – lista od razu się zawęża.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Cztery widoki',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Checklista – szybka lista do odhaczania: wpisz, Enter, stuknij kwadrat, żeby wykreślić. LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy.'},
- {s:'#ckIn',t:'Checklista',x:'Szybka lista: wpisz pozycję i Enter. Stuknij kwadrat – wykreślone. Stuknij tekst – poprawisz. „Wyczyść wykreślone” sprząta listę. Te pozycje nie trafiają do Na dziś ani do maili.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
+ {s:'#ckIn',t:'Checklista',x:'Wpisz pozycję i Enter. Pod polem wybierasz: Jednorazowa (odhaczasz i znika po „Wyczyść”), Codziennie, Co miesiąc albo Co rok – te wracają same w kolejnym dniu / miesiącu / roku. Każde odhaczenie zapisuje się z datą w rejestrze (Excel). Stuknij tekst – zmienisz treść lub powtarzanie.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
  {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie (w LOP i Na dziś). Otwieram formularz…',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne. Szybkie pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
  {s:'#f-title',t:'Co trzeba zrobić',x:'Opis zadania. Na karcie widać pierwszą linijkę, resztę po otwarciu.',do:openNew},
@@ -762,12 +833,12 @@ const STEPS=[
  {s:'[data-seg="due"]',t:'Termin',x:'Szybkie terminy albo dowolna data z kalendarza poniżej.',do:openNew},
  {s:'[data-seg="opt"]',t:'Pilne i powtarzanie',x:'„Pilne” wyróżnia punkt. „Powtarzaj” – po zamknięciu sam tworzy się następny (codziennie / co tydzień).',do:openNew},
  {s:'#sheet button[type="submit"]',t:'Zapisz',x:'Dodaje punkt. Formularz zamykasz też stuknięciem w szare tło.',do:openNew},
- {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
+ {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: data otwarcia, ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
  {s:'#meetBtn',t:'Tryb szybki',x:'Np. na odprawie: wybierz dział raz, potem tylko wpisuj zadanie, stuknij osobę i termin, Dodaj – i od razu następne. ✕ cofa dodany punkt.'},
  {s:'#bulkBtn',t:'Maile zbiorcze',x:'Jeden mail do każdej osoby z listą wszystkich jej otwartych zadań i terminów – np. w poniedziałek rano.'},
- {s:'#archBtn',t:'Zamknij miesiąc',x:'Raz w miesiącu: pobierasz jeden ZIP (pełna kopia + Excel), a potem zamknięte punkty znikają. Otwarte zostają – zaczynasz miesiąc z czystą listą.'},
+ {s:'#archBtn',t:'Zamknij miesiąc',x:'Raz w miesiącu, w dwóch krokach: 1) pobierasz jeden ZIP z pełną kopią i Excelem, 2) czyścisz zamknięte punkty (przed usunięciem aplikacja zapyta, czy na pewno). Otwarte zostają – zaczynasz miesiąc z czystą listą. Na początku miesiąca na górze pojawi się przypomnienie.'},
  {s:'#xls',t:'Excel',x:'Pobiera wszystkie punkty jako plik Excel.'},
- {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko w telefonie! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive. Kopia zawiera punkty, zdjęcia, ludzi i działy. „Wczytaj kopię” przywraca wszystko, np. na nowym telefonie.'},
+ {s:'#bk',t:'Kopia zapasowa',x:'Dane są tylko na tym urządzeniu! Raz w tygodniu zrób kopię i zapisz ją w Plikach lub na OneDrive – po tygodniu bez kopii na górze pojawi się przypomnienie. Kopia zawiera punkty, zdjęcia, nagrania, ludzi i działy. „Wczytaj kopię” sprawdza duble: „Połącz bez dubli” dokłada tylko to, czego brakuje, a „Zastąp wszystko” wstawia dokładnie kopię (np. na nowym telefonie).'},
  {s:'#lists',t:'Ustawienia',x:'Tu zmieniasz nazwę aplikacji i dodajesz własne działy, ludzi (imię, mail służbowy, dział) oraz rodzaje spraw personalnych. Zacznij od tego!'},
  {s:'#tourBtn',t:'Gotowe',x:'Ten samouczek uruchomisz znów tutaj. Powodzenia!'}];
 function tour(){shut();let k=0;const w=document.createElement('div');w.className='tour';w.setAttribute('role','dialog');w.setAttribute('aria-label','Samouczek');
@@ -852,7 +923,7 @@ function addCal(i){if(!i.due)return;const d=i.due.replace(/-/g,''),n=add(i.due,1
   download0(blob,'OnTrack_'+i.due+'.ics')}
 const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r('');f.readAsDataURL(blob)});
 async function backupJson(){let att=[];try{const ids=new Set(items.map(i=>i.id));for(const a of await attAll())if(ids.has(a.item))att.push({k:a.k,item:a.item,t:a.t,name:a.name,data:await b64(a.blob)})}catch(e){}
-  return JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,items,att})}
+  return JSON.stringify({orsat:1,saved:nowISO(),name:APPNAME,depts:DEPTS,cats:CATS,people:PEOPLE,items,checklog:CLOG,att})}
 async function backup(){download(new Blob([await backupJson()],{type:'application/json'}),'OnTrack_kopia_'+TODAY+'.json');
   try{localStorage.setItem(BKEY,nowISO())}catch(e){}setTimeout(render,500)}
 function backupDue(){if(!items.length)return false;const t=localStorage.getItem(BKEY);return !t||Date.now()-new Date(t)>7*864e5}
