@@ -194,6 +194,13 @@ nav div{grid-template-columns:repeat(5,1fr)}nav button{font-size:12px}
 @media (min-width:1000px){nav div{grid-template-columns:1fr}nav button{font-size:15px}}
 .cal .dots i.k-mid,.cal .dots i.k-start,.cal .dots i.k-end{width:100%;height:5px;border-radius:0;opacity:.75}.cal .dots i.k-start{border-radius:3px 0 0 3px}.cal .dots i.k-end{border-radius:0 3px 3px 0}
 @media (min-width:1000px){.cal .ct.k-mid,.cal .ct.k-start,.cal .ct.k-end{opacity:.8}.cal .ct.k-mid{border-radius:0;margin:0 -5px}.cal .ct.k-start{border-radius:5px 0 0 5px;margin-right:-5px}.cal .ct.k-end{border-radius:0 5px 5px 0;margin-left:-5px}}
+.cal .cd.sat{background:color-mix(in srgb,var(--panel) 82%,#2f5fa8)}.cal .cd.sun,.cal .cd.hol{background:color-mix(in srgb,var(--panel) 80%,#c8371e)}
+.cal .cd.sun .n,.cal .cd.hol .n{color:var(--brick)}.cal .cd.sat .n{color:#2f5fa8}.cal .cd.td .n{color:var(--bg)}
+.cal .wd.sat{color:#2f5fa8;font-weight:600}.cal .wd.sun{color:var(--brick);font-weight:600}
+.cal .hn{font-size:10px;line-height:1.15;color:var(--brick);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.calday .hday{color:var(--brick);font-weight:600;font-size:15px}
+@media (max-width:520px){.cal .hn{display:none}.cal .cd.hol .n::after{content:"•";color:var(--brick);margin-left:2px}}
+@media (prefers-color-scheme:dark){.cal .cd.sat .n,.cal .wd.sat{color:#7fa6e6}}
 </style>
 </head>
 <body>
@@ -291,6 +298,13 @@ function groupedHTML(list){const g={};list.forEach(i=>{(g[i.dept||'']=g[i.dept||
 const MONTHS=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
 const calItems=()=>items.filter(i=>i.mode!=='checklist'&&inDept(i)&&(i.due||i.valid));
 const calDate=i=>i.due||i.valid;
+// święta w Polsce (dni wolne)
+const HOLI={};
+function holi(ds){const y=+ds.slice(0,4);if(!HOLI[y]){const H={};const f=(m,d,n)=>{H[y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')]=n};
+    [[1,1,'Nowy Rok'],[1,6,'Trzech Króli'],[5,1,'Święto Pracy'],[5,3,'Święto Konstytucji 3 Maja'],[8,15,'Wniebowzięcie NMP'],[11,1,'Wszystkich Świętych'],[11,11,'Święto Niepodległości'],[12,24,'Wigilia'],[12,25,'Boże Narodzenie'],[12,26,'Drugi dzień Świąt']].forEach(([m,d,n])=>f(m,d,n));
+    const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,g=Math.floor((8*b+13)/25),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+19*l)/433),
+      mo=Math.floor((h+l-7*m+90)/25),da=(h+l-7*m+33*mo+19)%32,E=new Date(y,mo-1,da),add=(n,nm)=>{const t=new Date(E);t.setDate(t.getDate()+n);f(t.getMonth()+1,t.getDate(),nm)};
+    add(0,'Wielkanoc');add(1,'Poniedziałek Wielkanocny');add(49,'Zielone Świątki');add(60,'Boże Ciało');HOLI[y]=H}return HOLI[y][ds]||''}
 // zakres „ważne od–do” (od = Ważne od, a gdy puste – termin); zwraca listę dni [{ds,kind}]
 function calSpan(i){const out=[],one=(ds,k)=>out.push({ds,k});
   const from=i.vfrom||(i.valid?i.due:''),to=i.valid;
@@ -301,15 +315,16 @@ function renderCal(){if(!calM)calM=TODAY.slice(0,7);if(!calSel)calSel=TODAY;cons
   const first=new Date(y,m,1),start=new Date(y,m,1-((first.getDay()+6)%7)),all=calItems(),by={},kind={};all.forEach(i=>calSpan(i).forEach(({ds,k})=>{(by[ds]=by[ds]||[]).push(i);kind[i.id+'|'+ds]=k}));
   let cells='';for(let k=0;k<42;k++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+k),ds=iso(d),L=(by[ds]||[]).slice().sort((a,b)=>deptRank(a)-deptRank(b));
     if(k===35&&d.getMonth()!==m)break;
-    cells+='<button type="button" class="cd'+(d.getMonth()!==m?' out':'')+(ds===TODAY?' td':'')+'" data-day="'+ds+'" aria-pressed="'+(ds===calSel)+'" aria-label="'+d.getDate()+' '+MONTHS[d.getMonth()]+(L.length?', '+L.length+' zadań':'')+'"><span class="n">'+d.getDate()+'</span>'+
+    const hn=holi(ds),wd=d.getDay();
+    cells+='<button type="button" class="cd'+(d.getMonth()!==m?' out':'')+(ds===TODAY?' td':'')+(hn?' hol':wd===0?' sun':wd===6?' sat':'')+'"'+(hn?' title="'+esc(hn)+'"':'')+' data-day="'+ds+'" aria-pressed="'+(ds===calSel)+'" aria-label="'+d.getDate()+' '+MONTHS[d.getMonth()]+(hn?', '+hn:'')+(L.length?', '+L.length+' zadań':'')+'"><span class="n">'+d.getDate()+'</span>'+(hn?'<span class="hn">'+esc(hn)+'</span>':'')+
       (L.length?'<span class="dots">'+L.slice(0,6).map(i=>{const k=kind[i.id+'|'+ds]||'one';return '<i class="k-'+k+'" style="background:'+(late(i)?'var(--brick)':(colorOf(i)||'var(--mut)'))+'"></i>'}).join('')+'</span>'+
         L.slice(0,3).map(i=>{const k=kind[i.id+'|'+ds]||'one',showT=k==='one'||k==='start'||d.getDay()===1||d.getDate()===1;return '<span class="ct k-'+k+(i.done?' dn':'')+'" style="background:'+(colorOf(i)||'#5c5650')+'">'+(showT?esc(String(i.title).split('\n')[0])+(k==='start'?' →':''):'&nbsp;')+'</span>'}).join('')+(L.length>3?'<span class="more">+'+(L.length-3)+'</span>':''):'')+'</button>'}
   const sel=(by[calSel]||[]).slice().sort((a,b)=>sortBy==='dept'?(deptRank(a)-deptRank(b)||byUrg(a,b)):byUrg(a,b)),sd=new Date(calSel+'T12:00:00');
   const used=[...new Set(all.map(i=>i.dept).filter(Boolean))].sort((a,b)=>DEPTS.indexOf(a)-DEPTS.indexOf(b));
   return '<div class="calh"><button type="button" data-calm="-1" aria-label="Poprzedni miesiąc">‹</button><h1>'+MONTHS[m][0].toUpperCase()+MONTHS[m].slice(1)+' '+y+'</h1><button type="button" data-calm="0">Dziś</button><button type="button" data-calm="1" aria-label="Następny miesiąc">›</button></div>'+
-    '<div class="cal">'+['Pn','Wt','Śr','Cz','Pt','So','Nd'].map(x=>'<span class="wd">'+x+'</span>').join('')+cells+'</div>'+
+    '<div class="cal">'+['Pn','Wt','Śr','Cz','Pt','So','Nd'].map((x,k)=>'<span class="wd'+(k===5?' sat':k===6?' sun':'')+'">'+x+'</span>').join('')+cells+'</div>'+
     (used.length?'<div class="legend">'+used.map(d=>'<span><i style="background:'+deptCol(d)+'"></i>'+esc(d)+'</span>').join('')+'</div>':'')+
-    '<div class="calday"><h2>'+sd.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+'</h2><button type="button" class="btn main" id="calAdd">+ Dodaj</button></div>'+
+    '<div class="calday"><h2>'+sd.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+(holi(calSel)?' <span class="hday">· '+esc(holi(calSel))+'</span>':'')+'</h2><button type="button" class="btn main" id="calAdd">+ Dodaj</button></div>'+
     (sel.length?'<div class="sortbar">Sortuj:'+sortChips()+'</div>'+(sortBy==='dept'?groupedHTML(sel):listHTML(sel)):'<div class="empty">Nic na ten dzień. „+ Dodaj” wstawi zadanie z tym terminem.</div>')}
 function calAddOn(ds){sheet();draft.due=ds;drawSheet(null);setTimeout(()=>{const t=$('f-title');if(t)t.focus()},50)}
 
@@ -899,12 +914,12 @@ const shut=()=>{if(!$('ov').hidden){closeSheet();render()}};
 const STEPS=[
  {get t(){return 'Witaj w '+APPNAME},x:'Pokażę Ci krok po kroku całą aplikację. Nic nie zapiszę – to tylko pokaz. Możesz przerwać w każdej chwili.',do:shut},
  {s:'#depts',t:'Działy',x:'Tu przełączasz widok: wszystkie działy albo jeden. Własne działy dodajesz w „Ustawieniach” na dole strony.'},
- {s:'#q',t:'Szukaj',x:'W widokach Checklista, LOP i Personalne wpisz słowo, osobę albo dział – lista od razu się zawęża.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
- {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Cztery widoki',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Checklista – szybka lista do odhaczania: wpisz, Enter, stuknij kwadrat, żeby wykreślić. LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy.'},
- {s:'.cal',t:'Kalendarz',x:'Wszystkie zadania z terminem w siatce miesiąca, w kolorach działów. Stuknij dzień – pod spodem lista tego dnia i „+ Dodaj” z gotową datą. ‹ › zmienia miesiąc.',do:()=>{shut();const v=document.querySelector('#nav [data-v="cal"]');if(v)v.click()}},
+ {s:'#q',t:'Szukaj i sortuj',x:'W LOP i Personalnych wpisz słowo, osobę albo dział – lista od razu się zawęża. Pod spodem „Sortuj: Termin / Dział” – po działach lista jest pogrupowana w kolorach działów.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
+ {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Pięć widoków',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Kalendarz – wszystko z terminem w siatce miesiąca. Checklista – listy do odhaczania (jednorazowe, codzienne, miesięczne, roczne). LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy, z okresem „Ważne od – do”.'},
+ {s:'.cal',t:'Kalendarz',x:'Wszystkie zadania z terminem w siatce miesiąca, w kolorach działów. Soboty są niebieskawe, niedziele i święta czerwonawe (z nazwą święta). Okres „Ważne od – do” z Personalnych biegnie paskiem przez kolejne dni. Stuknij dzień – pod spodem lista tego dnia i „+ Dodaj” z gotową datą. ‹ › zmienia miesiąc, „Sortuj: Dział” grupuje listę.',do:()=>{shut();const v=document.querySelector('#nav [data-v="cal"]');if(v)v.click()}},
  {s:'#ckIn',t:'Checklista',x:'Wpisz pozycję i Enter. Pod polem wybierasz: Jednorazowa (odhaczasz i znika po „Wyczyść”), Codziennie, Co miesiąc albo Co rok – te wracają same w kolejnym dniu / miesiącu / roku. Każde odhaczenie zapisuje się z datą w rejestrze (Excel). Stuknij tekst – zmienisz treść lub powtarzanie.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
  {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie (w LOP i Na dziś). Otwieram formularz…',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
- {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne. Szybkie pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
+ {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne (pracownik, sprawa, „Ważne od” i „Ważne do” – w kalendarzu jako zakres). Pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
  {s:'#f-title',t:'Co trzeba zrobić',x:'Opis zadania. Na karcie widać pierwszą linijkę, resztę po otwarciu.',do:openNew},
  {s:'[data-for="f-title"]',t:'Formatowanie',x:'B – pogrubienie, I – kursywa, Z – zakreślacz (najpierw zaznacz tekst), punktory, numeracja. ▦ Tabela wstawia tabelę 3×3, „+ wiersz” dokłada wiersz, Tab skacze do następnej komórki. Po zapisie tabela zostaje tekstem, a obok powstaje jej zdjęcie JPG do wysłania.',do:openNew},
  {s:'.mic',t:'Dyktowanie',x:'🎤 zamienia mowę na tekst. Gdy nie działa, użyj mikrofonu na klawiaturze iPhone’a.',do:openNew},
