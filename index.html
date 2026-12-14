@@ -192,6 +192,8 @@ textarea.in{min-height:70px;resize:vertical}
 @media (min-width:1000px){.cal .cd{min-height:108px}.cal .dots{display:none}.cal .ct{display:block;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cal .ct.dn{opacity:.5;text-decoration:line-through}}
 nav div{grid-template-columns:repeat(5,1fr)}nav button{font-size:12px}
 @media (min-width:1000px){nav div{grid-template-columns:1fr}nav button{font-size:15px}}
+.cal .dots i.k-mid,.cal .dots i.k-start,.cal .dots i.k-end{width:100%;height:5px;border-radius:0;opacity:.75}.cal .dots i.k-start{border-radius:3px 0 0 3px}.cal .dots i.k-end{border-radius:0 3px 3px 0}
+@media (min-width:1000px){.cal .ct.k-mid,.cal .ct.k-start,.cal .ct.k-end{opacity:.8}.cal .ct.k-mid{border-radius:0;margin:0 -5px}.cal .ct.k-start{border-radius:5px 0 0 5px;margin-right:-5px}.cal .ct.k-end{border-radius:0 5px 5px 0;margin-left:-5px}}
 </style>
 </head>
 <body>
@@ -289,13 +291,19 @@ function groupedHTML(list){const g={};list.forEach(i=>{(g[i.dept||'']=g[i.dept||
 const MONTHS=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
 const calItems=()=>items.filter(i=>i.mode!=='checklist'&&inDept(i)&&(i.due||i.valid));
 const calDate=i=>i.due||i.valid;
+// zakres „ważne od–do” (od = Ważne od, a gdy puste – termin); zwraca listę dni [{ds,kind}]
+function calSpan(i){const out=[],one=(ds,k)=>out.push({ds,k});
+  const from=i.vfrom||(i.valid?i.due:''),to=i.valid;
+  if(from&&to&&from<=to){let d=new Date(from+'T12:00:00');const e=new Date(to+'T12:00:00');for(let n=0;d<=e&&n<800;n++){const ds=iso(d);one(ds,ds===from&&ds===to?'one':ds===from?'start':ds===to?'end':'mid');d.setDate(d.getDate()+1)}
+    if(i.due&&(i.due<from||i.due>to))one(i.due,'one');return out}
+  if(i.due)one(i.due,'one');else if(i.valid)one(i.valid,'one');return out}
 function renderCal(){if(!calM)calM=TODAY.slice(0,7);if(!calSel)calSel=TODAY;const y=+calM.slice(0,4),m=+calM.slice(5,7)-1;
-  const first=new Date(y,m,1),start=new Date(y,m,1-((first.getDay()+6)%7)),all=calItems(),by={};all.forEach(i=>{(by[calDate(i)]=by[calDate(i)]||[]).push(i)});
+  const first=new Date(y,m,1),start=new Date(y,m,1-((first.getDay()+6)%7)),all=calItems(),by={},kind={};all.forEach(i=>calSpan(i).forEach(({ds,k})=>{(by[ds]=by[ds]||[]).push(i);kind[i.id+'|'+ds]=k}));
   let cells='';for(let k=0;k<42;k++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+k),ds=iso(d),L=(by[ds]||[]).slice().sort((a,b)=>deptRank(a)-deptRank(b));
     if(k===35&&d.getMonth()!==m)break;
     cells+='<button type="button" class="cd'+(d.getMonth()!==m?' out':'')+(ds===TODAY?' td':'')+'" data-day="'+ds+'" aria-pressed="'+(ds===calSel)+'" aria-label="'+d.getDate()+' '+MONTHS[d.getMonth()]+(L.length?', '+L.length+' zadań':'')+'"><span class="n">'+d.getDate()+'</span>'+
-      (L.length?'<span class="dots">'+L.slice(0,6).map(i=>'<i style="background:'+(late(i)?'var(--brick)':(colorOf(i)||'var(--mut)'))+'"></i>').join('')+'</span>'+
-        L.slice(0,3).map(i=>'<span class="ct'+(i.done?' dn':'')+'" style="background:'+(colorOf(i)||'#5c5650')+'">'+esc(String(i.title).split('\n')[0])+'</span>').join('')+(L.length>3?'<span class="more">+'+(L.length-3)+'</span>':''):'')+'</button>'}
+      (L.length?'<span class="dots">'+L.slice(0,6).map(i=>{const k=kind[i.id+'|'+ds]||'one';return '<i class="k-'+k+'" style="background:'+(late(i)?'var(--brick)':(colorOf(i)||'var(--mut)'))+'"></i>'}).join('')+'</span>'+
+        L.slice(0,3).map(i=>{const k=kind[i.id+'|'+ds]||'one',showT=k==='one'||k==='start'||d.getDay()===1||d.getDate()===1;return '<span class="ct k-'+k+(i.done?' dn':'')+'" style="background:'+(colorOf(i)||'#5c5650')+'">'+(showT?esc(String(i.title).split('\n')[0])+(k==='start'?' →':''):'&nbsp;')+'</span>'}).join('')+(L.length>3?'<span class="more">+'+(L.length-3)+'</span>':''):'')+'</button>'}
   const sel=(by[calSel]||[]).slice().sort((a,b)=>sortBy==='dept'?(deptRank(a)-deptRank(b)||byUrg(a,b)):byUrg(a,b)),sd=new Date(calSel+'T12:00:00');
   const used=[...new Set(all.map(i=>i.dept).filter(Boolean))].sort((a,b)=>DEPTS.indexOf(a)-DEPTS.indexOf(b));
   return '<div class="calh"><button type="button" data-calm="-1" aria-label="Poprzedni miesiąc">‹</button><h1>'+MONTHS[m][0].toUpperCase()+MONTHS[m].slice(1)+' '+y+'</h1><button type="button" data-calm="0">Dziś</button><button type="button" data-calm="1" aria-label="Następny miesiąc">›</button></div>'+
@@ -325,7 +333,7 @@ function rowHTML(i){
   const sp=t=>'<span>'+t+'</span>';
   if(i.mode==='personal'&&i.note)m.push(sp(esc(i.note)));
   if(i.owner)m.push(sp(esc(i.owner)));if(i.dept&&dept==='all')m.push(sp(esc(i.dept)));
-  if(i.valid){const n=diff(i.valid);m.push('<span class="'+(expiring(i)?'warn':'')+'">ważne do '+fmt(i.valid)+(n<0?' (wygasło)':n<=14?' ('+human(i.valid)+')':'')+'</span>')}
+  if(i.valid){const n=diff(i.valid);m.push('<span class="'+(expiring(i)?'warn':'')+'">'+(i.vfrom?'ważne '+fmt(i.vfrom)+' – '+fmt(i.valid):'ważne do '+fmt(i.valid))+(n<0?' (wygasło)':n<=14?' ('+human(i.valid)+')':'')+'</span>')}
   if(i.due)m.push('<span class="'+(late(i)?'late':'')+'">'+human(i.due)+'</span>');
   if(i.repeat)m.push(sp(i.repeat==='d'?'codziennie':'co tydzień'));
   if(i.done&&i.doneAt)m.push(sp('zamknięte '+fmt(iso(new Date(i.doneAt)))));
@@ -420,7 +428,7 @@ function drawSheet(ex){
     '<div class="lab"><label for="f-title">'+(d.mode==='personal'?'Pracownik / kandydat':'Co trzeba zrobić')+'</label>'+micBtn('f-title')+'</div>'+fmtBar('f-title')+'<div class="in ed" id="f-title" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Wpisz zadanie…">'+edHtml(d.titleHtml,d.title)+'</div>'+
     '<div class="attbar"><button type="button" class="btn" data-att="photo">📷 Aparat</button><button type="button" class="btn" data-att="gallery">🖼 Galeria</button><button type="button" class="btn" data-att="rec" id="recBtn">🎙 Nagraj</button></div>'+
     '<div class="atts" id="atts"></div>'+
-    (d.mode==='personal'?'<div class="two"><div><label for="f-cat">Sprawa</label><select class="in" id="f-cat">'+[...new Set([...CATS,d.cat].filter(Boolean))].map(c=>'<option'+(c===d.cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div><div><label for="f-valid">Ważne do</label><input class="in" type="date" id="f-valid" value="'+esc(d.valid)+'"></div></div>':'')+
+    (d.mode==='personal'?'<div class="two"><div><label for="f-cat">Sprawa</label><select class="in" id="f-cat">'+[...new Set([...CATS,d.cat].filter(Boolean))].map(c=>'<option'+(c===d.cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div><div></div></div><div class="two"><div><label for="f-vfrom">Ważne od</label><input class="in" type="date" id="f-vfrom" value="'+esc(d.vfrom||'')+'"></div><div><label for="f-valid">Ważne do</label><input class="in" type="date" id="f-valid" value="'+esc(d.valid)+'"></div></div>':'')+
     '<label>Dział</label>'+seg('dept',[...[...new Set([...DEPTS,d.dept].filter(Boolean))].map(x=>[x,esc(x)]),['','Później']],d.dept)+
     '<label>Kolor zadania</label>'+seg('color',[['','<span class="sw none">auto</span>'],...PAL.map(c=>[c,'<span class="sw" style="background:'+c+'"></span>'])],d.color||'')+
     (()=>{const pp=PEOPLE.filter(p=>!d.dept||p.dept===d.dept);return pp.length?'<label>Kto odpowiada'+(d.dept?' · '+esc(d.dept):'')+'</label>'+seg('who',pp.map(p=>[p.name,esc(p.name)]),d.owner):''})()+
@@ -440,7 +448,7 @@ function drawSheet(ex){
 }
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
-  if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-due'))draft.due=v('f-due')}
+  if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-vfrom'))draft.vfrom=v('f-vfrom');if($('f-due'))draft.due=v('f-due')}
 const closeSheet=()=>{RS=null;rsArm=false;if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
@@ -457,7 +465,7 @@ $('sheet').addEventListener('click',e=>{
 $('sheet').addEventListener('submit',e=>{e.preventDefault();readForm();if(!draft.title){snack('Wpisz, co trzeba zrobić',null);$('f-title')?.focus();return}
   const id=$('sheet').dataset.id,itemId=id||draft.id,tbls=takeTables();
   if(id){const i=byId(id);const ch=[];
-    rememberMail(draft);['title','titleHtml','owner','mail','dept','note','noteHtml','cat','valid','prio','repeat','att','color'].forEach(k=>{if(draft[k]!==i[k]){ch.push(k);i[k]=draft[k]}});
+    rememberMail(draft);['title','titleHtml','owner','mail','dept','note','noteHtml','cat','valid','vfrom','prio','repeat','att','color'].forEach(k=>{if(draft[k]!==i[k]){ch.push(k);i[k]=draft[k]}});
     if(draft.due!==i.due)setDue(i,draft.due);
     if(ch.includes('owner'))logIt(i,'Odpowiada: '+(i.owner||'nikt'));if(ch.includes('dept'))logIt(i,'Dział: '+(i.dept||'brak'));
     if(ch.some(k=>!['owner','dept'].includes(k)))logIt(i,'Edycja');}
@@ -599,7 +607,7 @@ function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamkni
     ['Checklista',['Pozycja','Powtarzanie','Dział','Status','Otwarto','Ostatnio wykonano','Notatka'],of('checklist').map(i=>[i.title,CYC[i.cyc||''],i.dept,ckDone(i)?(i.cyc?'wykonane w tym okresie':'zamknięte'):'otwarte',dt(i.created),dt(i.doneAt),i.note]),[48,14,14,20,17,17,40]],
     ['Rejestr checklist',['Pozycja','Powtarzanie','Dział','Okres','Rozpoczęto','Zakończono','Status'],regRows().map(r=>[r.t,CYC[r.c||''],r.d,r.p,dt(r.s),dt(r.e),r.st]),[44,14,14,12,17,17,13]],
     ['LOP',['Punkt','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,8,13,10,11,17,17,40]],
-    ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,11,17,17,40]]];
+    ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne od','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.vfrom||'',i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,12,11,17,17,40]]];
   const files=[
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sh.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'},
     {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
