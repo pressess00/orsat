@@ -307,6 +307,7 @@ function holi(ds){const y=+ds.slice(0,4);if(!HOLI[y]){const H={};const f=(m,d,n)
     add(0,'Wielkanoc');add(1,'Poniedziałek Wielkanocny');add(49,'Zielone Świątki');add(60,'Boże Ciało');HOLI[y]=H}return HOLI[y][ds]||''}
 // zakres „ważne od–do” (od = Ważne od, a gdy puste – termin); zwraca listę dni [{ds,kind}]
 function calSpan(i){const out=[],one=(ds,k)=>out.push({ds,k});
+  if(i.dfrom&&i.due&&i.dfrom<i.due&&!i.valid){let d=new Date(i.dfrom+'T12:00:00');const e=new Date(i.due+'T12:00:00');for(let n=0;d<=e&&n<800;n++){const ds=iso(d);one(ds,ds===i.dfrom?'start':ds===i.due?'end':'mid');d.setDate(d.getDate()+1)}return out}
   const from=i.vfrom||(i.valid?i.due:''),to=i.valid;
   if(from&&to&&from<=to){let d=new Date(from+'T12:00:00');const e=new Date(to+'T12:00:00');for(let n=0;d<=e&&n<800;n++){const ds=iso(d);one(ds,ds===from&&ds===to?'one':ds===from?'start':ds===to?'end':'mid');d.setDate(d.getDate()+1)}
     if(i.due&&(i.due<from||i.due>to))one(i.due,'one');return out}
@@ -349,7 +350,7 @@ function rowHTML(i){
   if(i.mode==='personal'&&i.note)m.push(sp(esc(i.note)));
   if(i.owner)m.push(sp(esc(i.owner)));if(i.dept&&dept==='all')m.push(sp(esc(i.dept)));
   if(i.valid){const n=diff(i.valid);m.push('<span class="'+(expiring(i)?'warn':'')+'">'+(i.vfrom?'ważne '+fmt(i.vfrom)+' – '+fmt(i.valid):'ważne do '+fmt(i.valid))+(n<0?' (wygasło)':n<=14?' ('+human(i.valid)+')':'')+'</span>')}
-  if(i.due)m.push('<span class="'+(late(i)?'late':'')+'">'+human(i.due)+'</span>');
+  if(i.due)m.push('<span class="'+(late(i)?'late':'')+'">'+(i.dfrom&&i.dfrom<i.due?fmt(i.dfrom)+' – '+fmt(i.due)+' ('+human(i.due)+')':human(i.due))+'</span>');
   if(i.repeat)m.push(sp(i.repeat==='d'?'codziennie':'co tydzień'));
   if(i.done&&i.doneAt)m.push(sp('zamknięte '+fmt(iso(new Date(i.doneAt)))));
   tags(i).forEach(([c,l])=>{m.push('<span class="tag '+c+'" style="color:var(--'+(c==='late'?'brick':'ochre')+')">'+l+'</span>')});
@@ -450,7 +451,9 @@ function drawSheet(ex){
     '<label for="f-owner">'+(PEOPLE.length?'…albo wpisz':'Kto odpowiada')+'</label><input class="in" id="f-owner" list="owners" value="'+esc(d.owner)+'" placeholder="Później">'+
     '<datalist id="owners">'+owners.map(o=>'<option value="'+esc(o)+'">').join('')+'</datalist>'+
     '<label for="f-mail">Mail osoby (do maila i późniejszego importu)</label><input class="in" type="email" id="f-mail" inputmode="email" autocapitalize="off" value="'+esc(d.mail)+'" placeholder="imie.nazwisko@firma.pl">'+
-    '<label>Termin</label>'+seg('due',quick,d.due)+'<input class="in" type="date" id="f-due" value="'+esc(d.due)+'" style="margin-top:8px" aria-label="Inna data">'+
+    '<label>Termin</label>'+seg('rng',[['','Konkretny dzień'],['1','Od – do']],d.rng?'1':'')+
+    (d.rng?'<div class="two" style="margin-top:8px"><div><label for="f-dfrom">Od</label><input class="in" type="date" id="f-dfrom" value="'+esc(d.dfrom||'')+'"></div><div><label for="f-due">Do</label><input class="in" type="date" id="f-due" value="'+esc(d.due)+'"></div></div>'
+      :seg('due',quick,d.due)+'<input class="in" type="date" id="f-due" value="'+esc(d.due)+'" style="margin-top:8px" aria-label="Inna data">')+
     (d.mode!=='personal'?'<label>Opcje</label>'+seg('opt',[['prio','Pilne']],d.prio?'prio':'-')+'<label>Powtarzaj</label>'+seg('repeat',[['','Nie'],['d','Codziennie'],['w','Co tydzień']],d.repeat):'')+
     '<div class="lab"><label for="f-note">Notatka</label>'+micBtn('f-note')+'</div>'+fmtBar('f-note')+'<div class="in ed" id="f-note" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Opcjonalnie">'+edHtml(d.noteHtml,d.note)+'</div>'+
     (ex?'<div class="acts"><button type="button" class="btn" data-act="d1">Przesuń +1 dzień</button><button type="button" class="btn" data-act="w1">Przesuń +1 tydz.</button>'+
@@ -463,13 +466,13 @@ function drawSheet(ex){
 }
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
-  if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-vfrom'))draft.vfrom=v('f-vfrom');if($('f-due'))draft.due=v('f-due')}
+  if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-vfrom'))draft.vfrom=v('f-vfrom');if($('f-due'))draft.due=v('f-due');if($('f-dfrom'))draft.dfrom=v('f-dfrom');if(!draft.rng)draft.dfrom='';else if(draft.dfrom&&draft.due&&draft.dfrom>draft.due){const t=draft.dfrom;draft.dfrom=draft.due;draft.due=t}}
 const closeSheet=()=>{RS=null;rsArm=false;if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const seg=b.closest('[data-seg]');
   if(seg){readForm();const k=seg.dataset.seg,val=b.dataset.val;
-    if(k==='who'){const p=personBy(val);draft.owner=val;draft.mail=(p&&p.mail)||contacts()[val.toLowerCase()]||''}else if(k==='opt')draft.prio=!draft.prio;else if(k==='due'){draft.due=val}else draft[k]=val;
+    if(k==='who'){const p=personBy(val);draft.owner=val;draft.mail=(p&&p.mail)||contacts()[val.toLowerCase()]||''}else if(k==='opt')draft.prio=!draft.prio;else if(k==='due'){draft.due=val}else if(k==='rng'){draft.rng=!!val;if(draft.rng&&!draft.dfrom)draft.dfrom=draft.due||TODAY;if(draft.rng&&!draft.due)draft.due=draft.dfrom}else draft[k]=val;
     const ex=$('sheet').dataset.id?byId($('sheet').dataset.id):null;drawSheet(ex);return}
   const act=b.dataset.act;if(!act)return;const i=byId($('sheet').dataset.id);if(!i)return;
   if(act==='mail'){readForm();sendMail({...i,...draft});return}
@@ -480,7 +483,7 @@ $('sheet').addEventListener('click',e=>{
 $('sheet').addEventListener('submit',e=>{e.preventDefault();readForm();if(!draft.title){snack('Wpisz, co trzeba zrobić',null);$('f-title')?.focus();return}
   const id=$('sheet').dataset.id,itemId=id||draft.id,tbls=takeTables();
   if(id){const i=byId(id);const ch=[];
-    rememberMail(draft);['title','titleHtml','owner','mail','dept','note','noteHtml','cat','valid','vfrom','prio','repeat','att','color'].forEach(k=>{if(draft[k]!==i[k]){ch.push(k);i[k]=draft[k]}});
+    rememberMail(draft);['title','titleHtml','owner','mail','dept','note','noteHtml','cat','valid','vfrom','rng','dfrom','prio','repeat','att','color'].forEach(k=>{if(draft[k]!==i[k]){ch.push(k);i[k]=draft[k]}});
     if(draft.due!==i.due)setDue(i,draft.due);
     if(ch.includes('owner'))logIt(i,'Odpowiada: '+(i.owner||'nikt'));if(ch.includes('dept'))logIt(i,'Dział: '+(i.dept||'brak'));
     if(ch.some(k=>!['owner','dept'].includes(k)))logIt(i,'Edycja');}
@@ -621,7 +624,7 @@ function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamkni
   const sh=[
     ['Checklista',['Pozycja','Powtarzanie','Dział','Status','Otwarto','Ostatnio wykonano','Notatka'],of('checklist').map(i=>[i.title,CYC[i.cyc||''],i.dept,ckDone(i)?(i.cyc?'wykonane w tym okresie':'zamknięte'):'otwarte',dt(i.created),dt(i.doneAt),i.note]),[48,14,14,20,17,17,40]],
     ['Rejestr checklist',['Pozycja','Powtarzanie','Dział','Okres','Rozpoczęto','Zakończono','Status'],regRows().map(r=>[r.t,CYC[r.c||''],r.d,r.p,dt(r.s),dt(r.e),r.st]),[44,14,14,12,17,17,13]],
-    ['LOP',['Punkt','Dział','Odpowiada','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,8,13,10,11,17,17,40]],
+    ['LOP',['Punkt','Dział','Odpowiada','Od','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.dfrom||'',i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,12,8,13,10,11,17,17,40]],
     ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne od','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.vfrom||'',i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,12,11,17,17,40]]];
   const files=[
     {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sh.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'},
@@ -928,7 +931,7 @@ const STEPS=[
  {s:'[data-seg="dept"]',t:'Dział',x:'Wybierz dział. „Później” = punkt trafi do „Do rozdzielenia” na ekranie Na dziś.',do:openNew},
  {s:()=>$('sheet').querySelector('[data-seg="who"]')||$('f-owner'),t:'Kto odpowiada',x:'Po wybraniu działu widzisz tylko jego ludzi. Klik w osobę = mail wpisuje się sam. Kogoś spoza listy wpisz ręcznie.',do:openNew},
  {s:'#f-mail',t:'Mail osoby',x:'Potrzebny do „Wyślij mailem” i do późniejszego importu do docelowej aplikacji. Raz wpisany zapamiętuje się przy osobie.',do:openNew},
- {s:'[data-seg="due"]',t:'Termin',x:'Szybkie terminy albo dowolna data z kalendarza poniżej.',do:openNew},
+ {s:'[data-seg="due"]',t:'Termin',x:'„Konkretny dzień” – szybkie terminy albo dowolna data. „Od – do” – zadanie na kilka dni (np. postój, szkolenie, urlop); w kalendarzu pokaże się jako pasek przez wszystkie dni.',do:openNew},
  {s:'[data-seg="opt"]',t:'Pilne i powtarzanie',x:'„Pilne” wyróżnia punkt. „Powtarzaj” – po zamknięciu sam tworzy się następny (codziennie / co tydzień).',do:openNew},
  {s:'#sheet button[type="submit"]',t:'Zapisz',x:'Dodaje punkt. Formularz zamykasz też stuknięciem w szare tło.',do:openNew},
  {s:'.row .card',t:'Karta zadania',x:'Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: data otwarcia, ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza, historia zmian.',do:shut,alt:'Gdy dodasz punkty, pojawią się tu jako karty. Przesuń w prawo = zamknij, w lewo = usuń (jest „Cofnij”). Stuknięcie otwiera edycję: ✓ Zamknij, Przesuń +1 dzień / +1 tydz., ✉ Wyślij mailem, Do kalendarza.'},
