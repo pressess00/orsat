@@ -202,6 +202,13 @@ nav div{grid-template-columns:repeat(5,1fr)}nav button{font-size:12px}
 @media (max-width:520px){.cal .hn{display:none}.cal .cd.hol .n::after{content:"•";color:var(--brick);margin-left:2px}}
 @media (prefers-color-scheme:dark){.cal .cd.sat .n,.cal .wd.sat{color:#7fa6e6}}
 .calx{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.calx .btn{flex:1 1 220px}
+.ppl{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:0}.ppl span{font-size:13px;color:var(--mut);white-space:nowrap}.ppl .in{max-width:120px;margin:0}
+.psal{grid-column:1/-1;font-size:13px;color:var(--mut)}.pdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
+.chip small{color:var(--mut);margin-left:4px}.chk{display:flex;align-items:center;gap:8px;margin:10px 0 0}.lvinfo{margin:12px 0;font-size:15px}.lvinfo .warn{color:#b8960c}
+.cbtns{display:flex;gap:8px}.saldo{background:var(--panel);border-radius:14px;margin:0 0 14px;overflow:hidden}
+.srow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.srow:last-child{border-bottom:0}
+.srow .sn{flex:1;display:flex;flex-direction:column;min-width:0}.srow .sn small{color:var(--mut);font-size:12px}
+.srow .sv{font-size:20px;font-weight:700;text-align:right;display:flex;flex-direction:column;line-height:1.1}.srow .sv small{font-size:11px;font-weight:400;color:var(--mut)}.srow .sv.warn{color:#b8960c}.srow .sv.late{color:var(--brick)}
 </style>
 </head>
 <body>
@@ -295,6 +302,50 @@ const deptRank=i=>{const k=DEPTS.indexOf(i.dept);return k<0?999:k};
 const sortChips=()=>[['due','Termin'],['dept','Dział']].map(([k,l])=>'<button type="button" class="chip" data-sort="'+k+'" aria-pressed="'+(sortBy===k)+'">'+l+'</button>').join('');
 function groupedHTML(list){const g={};list.forEach(i=>{(g[i.dept||'']=g[i.dept||'']||[]).push(i)});
   return Object.keys(g).sort((a,b)=>{const x=DEPTS.indexOf(a),y=DEPTS.indexOf(b);return (x<0?999:x)-(y<0?999:y)}).map(d=>'<div class="dhead"><i style="background:'+(deptCol(d)||'var(--line)')+'"></i><b>'+esc(d||'Bez działu')+'</b><span style="color:var(--mut)">'+g[d].length+'</span></div>'+listHTML(g[d])).join('')}
+// --- urlopy i nieobecności ---
+const LTYPES=[['wyp','Urlop wypoczynkowy',1],['zad','Urlop na żądanie',1],['l4','L4 (zwolnienie)',0],['opk','Opieka nad dzieckiem',0],['oko','Urlop okolicznościowy',0],['bez','Urlop bezpłatny',0],['szk','Urlop szkoleniowy',0],['inn','Inna nieobecność',0]];
+const LT=Object.fromEntries(LTYPES.map(([k,l,p])=>[k,{l,p:!!p}]));
+const fmtDays=n=>(Math.round(n*2)/2).toString().replace('.',',');
+function workDays(a,b){if(!a||!b)return 0;let n=0,d=new Date(a+'T12:00:00');const e=new Date(b+'T12:00:00');for(let k=0;d<=e&&k<800;k++){const ds=iso(d),w=d.getDay();if(w!==0&&w!==6&&!holi(ds))n++;d.setDate(d.getDate()+1)}return n}
+const leaveDays=i=>i.half?0.5:workDays(i.dfrom||i.due,i.due);
+const leavesOf=name=>items.filter(i=>i.mode==='leave'&&String(i.owner||'').toLowerCase()===String(name||'').toLowerCase());
+function usedOf(p){return leavesOf(p.name).filter(i=>LT[i.ltype]&&LT[i.ltype].p&&(!p.poolAt||(i.created||'')>=p.poolAt)).reduce((a,i)=>a+leaveDays(i),0)}
+const leftOf=p=>(+p.pool||0)-usedOf(p);
+function withPool(o,r){const v=(r.querySelector('[data-pp]')||{}).value,old=personBy(o.name);if(v===''||v==null){o.pool='';o.poolAt='';return o}
+  const num=Math.max(0,+String(v).replace(',','.'));o.pool=num;o.poolAt=old&&old.pool!==''&&old.pool!=null&&+old.pool===num&&old.poolAt?old.poolAt:nowISO();return o}
+let LV=null;
+function leaveSheet(ex,day){const d=ex?{...ex}:{owner:'',ltype:'wyp',dfrom:day||TODAY,due:day||TODAY,note:'',half:false};LV={ex:ex?ex.id:null,d};draft=null;$('sheet').dataset.id='';leaveDraw();$('ov').hidden=false}
+function leaveDraw(){const d=LV.d,ppl=PEOPLE.slice().sort((a,b)=>(DEPTS.indexOf(a.dept)-DEPTS.indexOf(b.dept))||a.name.localeCompare(b.name,'pl')),p=personBy(d.owner);
+  const days=d.half?0.5:workDays(d.dfrom,d.due),fromPool=LT[d.ltype]&&LT[d.ltype].p;
+  let info='Dni robocze: <b>'+fmtDays(days)+'</b>'+(fromPool?' · z puli':' · poza pulą');
+  if(p&&fromPool){if(p.pool===''||p.pool==null)info+=' · <span class="warn">pula nieustawiona (Ustawienia → Ludzie)</span>';
+    else{const old=LV.ex?byId(LV.ex):null,cur=old&&LT[old.ltype]&&LT[old.ltype].p&&(!p.poolAt||(old.created||'')>=p.poolAt)?leaveDays(old):0,after=leftOf(p)+cur-days;
+      info+=' · zostanie <b>'+fmtDays(after)+'</b> z '+fmtDays(+p.pool)+(after<0?' <span class="late">– przekroczona pula!</span>':'')}}
+  $('sheet').innerHTML='<div class="grab"></div><h3>'+(LV.ex?'Urlop / nieobecność':'Nowy urlop / nieobecność')+'</h3>'+
+    (ppl.length?'<label>Osoba</label><div class="mrow">'+ppl.map(x=>'<button type="button" class="chip" data-lvp="'+esc(x.name)+'" aria-pressed="'+(x.name===d.owner)+'"><i class="pdot" style="background:'+(deptCol(x.dept)||'var(--line)')+'"></i>'+esc(x.name)+(x.pool!==''&&x.pool!=null?' <small>'+fmtDays(leftOf(x))+'</small>':'')+'</button>').join('')+'</div>'
+      :'<p class="lnote">Najpierw dodaj ludzi w Ustawieniach (imię, dział, pula urlopu).</p>')+
+    '<label>Rodzaj</label><div class="mrow">'+LTYPES.map(([k,l,pp])=>'<button type="button" class="chip" data-lvt="'+k+'" aria-pressed="'+(d.ltype===k)+'">'+l+(pp?'':' <small>poza pulą</small>')+'</button>').join('')+'</div>'+
+    '<div class="two"><div><label for="lv-from">Od</label><input class="in" type="date" id="lv-from" value="'+esc(d.dfrom)+'"></div><div><label for="lv-to">Do</label><input class="in" type="date" id="lv-to" value="'+esc(d.due)+'"></div></div>'+
+    '<label class="chk"><input type="checkbox" id="lv-half"'+(d.half?' checked':'')+'> Pół dnia</label>'+
+    '<p class="lvinfo" id="lvInfo">'+info+'</p>'+
+    '<label for="lv-note">Notatka</label><input class="in" id="lv-note" value="'+esc(d.note||'')+'" placeholder="Opcjonalnie">'+
+    '<div class="mbtns"><button type="button" class="btn main" data-lvsave>Zapisz</button>'+(LV.ex?'<button type="button" class="btn red" data-lvdel>Usuń</button>':'')+'</div>'}
+function leaveRead(src){const d=LV.d;d.dfrom=$('lv-from').value||d.dfrom;d.due=$('lv-to').value||d.due;if(d.dfrom>d.due){if(src==='lv-to')d.dfrom=d.due;else d.due=d.dfrom}d.half=$('lv-half').checked&&d.dfrom===d.due;d.note=$('lv-note').value.trim()}
+$('sheet').addEventListener('click',e=>{if(!LV)return;const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.lvp){leaveRead();LV.d.owner=b.dataset.lvp;leaveDraw();return}
+  if(b.dataset.lvt){leaveRead();LV.d.ltype=b.dataset.lvt;leaveDraw();return}
+  if(b.hasAttribute('data-lvdel')){const id=LV.ex;LV=null;closeSheet();removeItem(id);return}
+  if(b.hasAttribute('data-lvsave')){leaveRead();const d=LV.d,p=personBy(d.owner);if(!p){snack('Wybierz osobę',null);return}
+    const t=LT[d.ltype].l,now=nowISO(),base={mode:'leave',owner:p.name,mail:p.mail||'',dept:p.dept||'',ltype:d.ltype,dfrom:d.dfrom,due:d.due,rng:d.dfrom!==d.due,half:d.half,note:d.note,title:p.name+' – '+t,touched:now};
+    if(LV.ex){const i=byId(LV.ex);Object.assign(i,base);logIt(i,'Zmieniono urlop')}else items.push({id:uid(),att:0,...base,done:false,doneAt:'',prio:false,repeat:'',cat:'',valid:'',vfrom:'',color:'',created:now,moves:0,log:[{t:now,m:'Wpisano: '+t}]});
+    const days=d.half?0.5:workDays(d.dfrom,d.due);LV=null;save();closeSheet();render();
+    snack(p.name+': '+t+' – '+fmtDays(days)+' dn. rob.'+(LT[d.ltype].p&&p.pool!==''&&p.pool!=null?' · zostało '+fmtDays(leftOf(p)):''),null)}});
+$('sheet').addEventListener('change',e=>{if(!LV)return;if(['lv-from','lv-to','lv-half'].includes(e.target.id)){leaveRead(e.target.id);leaveDraw()}});
+function leaveSaldoHTML(){const ppl=PEOPLE.filter(x=>dept==='all'||x.dept===dept);if(!ppl.length)return'';
+  return '<h2 class="ckh">Urlopy – saldo<span>'+ppl.length+' os.</span></h2><div class="saldo">'+ppl.map(x=>{const has=x.pool!==''&&x.pool!=null,l=has?leftOf(x):0,used=usedOf(x),
+      nx=leavesOf(x.name).filter(i=>i.due>=TODAY).sort((a,b)=>(a.dfrom||a.due)<(b.dfrom||b.due)?-1:1)[0];
+    return '<div class="srow"><i class="pdot" style="background:'+(deptCol(x.dept)||'var(--line)')+'"></i><span class="sn"><b>'+esc(x.name)+'</b><small>'+esc(x.dept||'bez działu')+(nx?' · najbliższy: '+esc(LT[nx.ltype]?LT[nx.ltype].l:'')+' '+fmt(nx.dfrom||nx.due)+(nx.dfrom&&nx.dfrom!==nx.due?'–'+fmt(nx.due):''):'')+'</small></span>'+
+      (has?'<span class="sv'+(l<0?' late':l<=3?' warn':'')+'">'+fmtDays(l)+'<small>z '+fmtDays(+x.pool)+'</small></span>':'<span class="sv"><small>brak puli</small></span>')+'</div>'}).join('')+'</div>'}
 // --- kalendarz ---
 const MONTHS=['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
 const calItems=()=>items.filter(i=>i.mode!=='checklist'&&inDept(i)&&(i.due||i.valid));
@@ -327,13 +378,13 @@ function renderCal(){if(!calM)calM=TODAY.slice(0,7);if(!calSel)calSel=TODAY;cons
     '<div class="cal">'+['Pn','Wt','Śr','Cz','Pt','So','Nd'].map((x,k)=>'<span class="wd'+(k===5?' sat':k===6?' sun':'')+'">'+x+'</span>').join('')+cells+'</div>'+
     (used.length?'<div class="legend">'+used.map(d=>'<span><i style="background:'+deptCol(d)+'"></i>'+esc(d)+'</span>').join('')+'</div>':'')+
     '<div class="calx"><button type="button" class="btn" id="calIcs">📅 Eksportuj do kalendarza (.ics)</button><button type="button" class="btn" id="calTxt">Kopiuj miesiąc jako tekst</button></div>'+
-    '<div class="calday"><h2>'+sd.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+(holi(calSel)?' <span class="hday">· '+esc(holi(calSel))+'</span>':'')+'</h2><button type="button" class="btn main" id="calAdd">+ Dodaj</button></div>'+
+    '<div class="calday"><h2>'+sd.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+(holi(calSel)?' <span class="hday">· '+esc(holi(calSel))+'</span>':'')+'</h2><span class="cbtns"><button type="button" class="btn" id="calLeave">🌴 Urlop</button><button type="button" class="btn main" id="calAdd">+ Dodaj</button></span></div>'+
     (sel.length?'<div class="sortbar">Sortuj:'+sortChips()+'</div>'+(sortBy==='dept'?groupedHTML(sel):listHTML(sel)):'<div class="empty">Nic na ten dzień. „+ Dodaj” wstawi zadanie z tym terminem.</div>')}
 function calAddOn(ds){sheet();draft.due=ds;drawSheet(null);setTimeout(()=>{const t=$('f-title');if(t)t.focus()},50)}
 
 // --- stan punktu ---
-const inbox=i=>!i.done&&i.mode!=='checklist'&&(!i.dept||!i.owner);
-const late=i=>!i.done&&i.mode!=='checklist'&&!!i.due&&diff(i.due)<0;
+const inbox=i=>!i.done&&i.mode!=='checklist'&&i.mode!=='leave'&&(!i.dept||!i.owner);
+const late=i=>!i.done&&i.mode!=='checklist'&&i.mode!=='leave'&&!!i.due&&diff(i.due)<0;
 const stale=i=>!i.done&&(Date.now()-new Date(i.touched))>7*864e5;
 const moved=i=>!i.done&&i.moves>=3;
 const expiring=i=>!i.done&&!!i.valid&&diff(i.valid)<=30;
@@ -352,7 +403,7 @@ function rowHTML(i){
   if(i.mode==='personal'&&i.note)m.push(sp(esc(i.note)));
   if(i.owner)m.push(sp(esc(i.owner)));if(i.dept&&dept==='all')m.push(sp(esc(i.dept)));
   if(i.valid){const n=diff(i.valid);m.push('<span class="'+(expiring(i)?'warn':'')+'">'+(i.vfrom?'ważne '+fmt(i.vfrom)+' – '+fmt(i.valid):'ważne do '+fmt(i.valid))+(n<0?' (wygasło)':n<=14?' ('+human(i.valid)+')':'')+'</span>')}
-  if(i.due)m.push('<span class="'+(late(i)?'late':'')+'">'+(i.dfrom&&i.dfrom<i.due?fmt(i.dfrom)+' – '+fmt(i.due)+' ('+human(i.due)+')':human(i.due))+'</span>');
+  if(i.mode==='leave'){m.push('<span>'+(i.dfrom&&i.dfrom<i.due?fmt(i.dfrom)+' – '+fmt(i.due):fmt(i.due))+' · '+fmtDays(leaveDays(i))+' dn. rob.'+(LT[i.ltype]&&!LT[i.ltype].p?' · poza pulą':'')+'</span>')}else if(i.due)m.push('<span class="'+(late(i)?'late':'')+'">'+(i.dfrom&&i.dfrom<i.due?fmt(i.dfrom)+' – '+fmt(i.due)+' ('+human(i.due)+')':human(i.due))+'</span>');
   if(i.repeat)m.push(sp(i.repeat==='d'?'codziennie':'co tydzień'));
   if(i.done&&i.doneAt)m.push(sp('zamknięte '+fmt(iso(new Date(i.doneAt)))));
   tags(i).forEach(([c,l])=>{m.push('<span class="tag '+c+'" style="color:var(--'+(c==='late'?'brick':'ochre')+')">'+l+'</span>')});
@@ -363,7 +414,7 @@ const byUrg=(a,b)=>(late(b)-late(a))||((a.due||a.valid||'9999').localeCompare(b.
 
 // --- widoki ---
 function renderToday(){
-  const open=items.filter(i=>!i.done&&i.mode!=='checklist');const used=new Set();
+  const open=items.filter(i=>!i.done&&i.mode!=='checklist'&&i.mode!=='leave');const used=new Set();
   const take=f=>open.filter(i=>!used.has(i.id)&&f(i)).sort(byUrg).map(i=>(used.add(i.id),i));
   const S=[
     ['Do rozdzielenia','Dopisz dział i osobę',take(inbox),1],
@@ -400,7 +451,7 @@ function renderMode(mode){
     (mode==='lop'&&revN?'<button class="btn main wide" id="revBtn">Przegląd LOP · '+revN+' '+(revN===1?'punkt':'punktów')+'</button>':'')+
     '<input class="search" id="q" type="search" placeholder="Szukaj…" value="'+esc(q)+'" aria-label="Szukaj">'+
     (filter?'<h2>'+({closed:'Zamknięte (7 dni)',open:'Otwarte w terminie',late:lateL}[filter])+' <small><button class="more" data-f="'+filter+'">pokaż wszystkie otwarte</button></small></h2>':'')+
-    (list.length?'<div class="sortbar">Sortuj:'+sortChips()+'</div>'+(sortBy==='dept'?groupedHTML(list):listHTML(list)):'<div class="empty">'+(q?'Nic nie pasuje do „'+esc(q)+'”.':'Brak punktów.')+'</div>')}
+    '<!--saldo-->'+(list.length?'<div class="sortbar">Sortuj:'+sortChips()+'</div>'+(sortBy==='dept'?groupedHTML(list):listHTML(list)):'<div class="empty">'+(q?'Nic nie pasuje do „'+esc(q)+'”.':'Brak punktów.')+'</div>')}
 
 const ICON={cal:'<rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',dzis:'<path d="M4 6h16M4 12h10M4 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
   checklist:'<path d="M5 12l4 4 10-10" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
@@ -412,7 +463,7 @@ function render(){
   const badge=items.filter(i=>!i.done&&(inbox(i)||late(i))).length;
   $('nav').innerHTML=[['dzis','Na dziś'],['cal','Kalendarz'],['checklist','Checklista'],['lop','LOP'],['personal','Personalne']].map(([k,l])=>
     '<button data-v="'+k+'"'+(view===k?' aria-current="page"':'')+'><svg viewBox="0 0 24 24">'+ICON[k]+'</svg>'+l+(k==='dzis'&&badge?'<span class="bd">'+badge+'</span>':'')+'</button>').join('');
-  $('main').innerHTML=view==='dzis'?renderToday():view==='cal'?renderCal():view==='checklist'?renderChecklist():renderMode(view);
+  $('main').innerHTML=view==='dzis'?renderToday():view==='cal'?renderCal():view==='checklist'?renderChecklist():view==='personal'?renderMode(view).replace('<!--saldo-->',leaveSaldoHTML()+'<p><button type="button" class="btn" id="leaveNew">🌴 Wpisz urlop / nieobecność</button></p>'):renderMode(view);
 }
 
 // --- zmiany ---
@@ -433,7 +484,7 @@ function setDue(i,d){if(i.due&&d!==i.due)i.moves++;logIt(i,'Termin: '+(i.due?fmt
 // --- arkusz: nowy / edycja ---
 let draft=null;
 const nextFri=()=>{const d=new Date(TODAY+'T12:00');let n=(5-d.getDay()+7)%7||7;return add(TODAY,n)};
-function sheet(id){
+function sheet(id){if(id){const lv=byId(id);if(lv&&lv.mode==='leave'){leaveSheet(lv);return}}
   const ex=id?byId(id):null;
   draft=ex?{...ex}:{id:uid(),att:0,mode:(view==='dzis'||view==='checklist'||view==='cal')?'lop':view,title:'',color:'',dept:dept==='all'?'':dept,owner:'',mail:'',due:'',prio:false,repeat:'',cat:CATS[0],note:'',valid:''};
   drawSheet(ex);$('ov').hidden=false;stopDict();setTimeout(()=>{const t=$('f-title');if(t&&!ex)t.focus()},50)}
@@ -469,7 +520,7 @@ function drawSheet(ex){
 function readForm(){const v=id=>{const e=$(id);return e?e.value.trim():undefined};
   const eT=$('f-title'),eN=$('f-note');if(eT){draft.titleHtml=clean(eT.innerHTML);draft.title=plain(eT)}if(eN){draft.noteHtml=clean(eN.innerHTML);draft.note=plain(eN)}draft.owner=v('f-owner')??draft.owner;draft.mail=(v('f-mail')??draft.mail??'').toLowerCase();
   if($('f-cat'))draft.cat=v('f-cat');if($('f-valid'))draft.valid=v('f-valid');if($('f-vfrom'))draft.vfrom=v('f-vfrom');if($('f-due'))draft.due=v('f-due');if($('f-dfrom'))draft.dfrom=v('f-dfrom');if(!draft.rng)draft.dfrom='';else if(draft.dfrom&&draft.due&&draft.dfrom>draft.due){const t=draft.dfrom;draft.dfrom=draft.due;draft.due=t}}
-const closeSheet=()=>{RS=null;rsArm=false;if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
+const closeSheet=()=>{LV=null;RS=null;rsArm=false;if(M){const n=M.added.length;M=null;if(n)setTimeout(()=>{render();snack('Tryb szybki: dodano '+n,null)},0)}stopDict();stopRec();$('ov').hidden=true;draft=null};
 
 $('sheet').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const seg=b.closest('[data-seg]');
@@ -541,6 +592,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.calm!==undefined){const k=+b.dataset.calm;if(!k){calM=TODAY.slice(0,7);calSel=TODAY}else{const y=+calM.slice(0,4),m=+calM.slice(5,7)-1+k,d=new Date(y,m,1);calM=iso(d).slice(0,7);calSel=calM===TODAY.slice(0,7)?TODAY:iso(d)}render()}
   else if(b.id==='calAdd')calAddOn(calSel);
   else if(b.id==='calIcs')calExportAll();
+  else if(b.id==='calLeave'||b.id==='leaveNew')leaveSheet(null,view==='cal'?calSel:TODAY);
   else if(b.id==='calTxt')calCopy();
   else if(b.dataset.d){dept=b.dataset.d;render()}
   else if(b.dataset.f&&b.closest('main')){filter=filter===b.dataset.f?null:b.dataset.f;render()}
@@ -583,7 +635,7 @@ function rsLog(o,replace){if(!o||!Array.isArray(o.checklog))return;if(replace)CL
 function rsLists(o,replace){if(!o||!Array.isArray(o.depts)||!Array.isArray(o.cats))return;if(o.dcol&&typeof o.dcol==='object'){if(replace)DCOL={...o.dcol};else Object.keys(o.dcol).forEach(k=>{if(!DCOL[k])DCOL[k]=o.dcol[k]})}
   if(replace){DEPTS=o.depts;CATS=o.cats;if(Array.isArray(o.people))PEOPLE=o.people;if(typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30)}
   else{o.depts.forEach(d=>{if(d&&!DEPTS.includes(d))DEPTS.push(d)});o.cats.forEach(c=>{if(c&&!CATS.includes(c))CATS.push(c)});
-    (o.people||[]).forEach(p=>{if(!p||!p.name)return;const c=personBy(p.name);if(!c)PEOPLE.push({name:p.name,mail:p.mail||'',dept:p.dept||''});else{if(!c.mail&&p.mail)c.mail=p.mail;if(!c.dept&&p.dept)c.dept=p.dept}});
+    (o.people||[]).forEach(p=>{if(!p||!p.name)return;const c=personBy(p.name);if(!c)PEOPLE.push({name:p.name,mail:p.mail||'',dept:p.dept||'',pool:p.pool??'',poolAt:p.poolAt||''});else{if(!c.mail&&p.mail)c.mail=p.mail;if(!c.dept&&p.dept)c.dept=p.dept;if((c.pool===''||c.pool==null)&&p.pool!==''&&p.pool!=null){c.pool=p.pool;c.poolAt=p.poolAt||''}}});
     if(APPNAME==='OnTrack'&&typeof o.name==='string'&&o.name.trim())APPNAME=o.name.trim().slice(0,30)}
   saveL();applyName()}
 function rsAtts(o,ids){if(!Array.isArray(o&&o.att))return;attAll().then(have=>{const hk=new Set(have.map(x=>x.k));
@@ -627,6 +679,8 @@ function exportXlsx(){download(xlsxBlob(),'OnTrack_'+TODAY+'.xlsx')}
 function xlsxBlob(){const of=m=>items.filter(i=>i.mode===m),st=i=>i.done?'zamknięte':'otwarte',dt=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return String(s).slice(0,16).replace('T',' ');const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes())},R={d:'codziennie',w:'co tydzień'};
   const sh=[
     ['Checklista',['Pozycja','Powtarzanie','Dział','Status','Otwarto','Ostatnio wykonano','Notatka'],of('checklist').map(i=>[i.title,CYC[i.cyc||''],i.dept,ckDone(i)?(i.cyc?'wykonane w tym okresie':'zamknięte'):'otwarte',dt(i.created),dt(i.doneAt),i.note]),[48,14,14,20,17,17,40]],
+    ['Urlopy',['Osoba','Dział','Rodzaj','Z puli','Od','Do','Dni robocze','Notatka','Wpisano'],items.filter(i=>i.mode==='leave').sort((a,b)=>(a.dfrom||a.due)<(b.dfrom||b.due)?1:-1).map(i=>[i.owner,i.dept,LT[i.ltype]?LT[i.ltype].l:'',LT[i.ltype]&&LT[i.ltype].p?'tak':'nie',i.dfrom||i.due,i.due,leaveDays(i),i.note,dt(i.created)]),[22,14,22,8,12,12,12,30,17]],
+    ['Saldo urlopów',['Osoba','Dział','Pula (dni)','Wykorzystane z puli','Pozostało','Pula wpisana','Poza pulą (dni)'],PEOPLE.map(x=>{const has=x.pool!==''&&x.pool!=null;return [x.name,x.dept,has?+x.pool:'',has?usedOf(x):'',has?leftOf(x):'',dt(x.poolAt||''),leavesOf(x.name).filter(i=>!(LT[i.ltype]&&LT[i.ltype].p)).reduce((a,i)=>a+leaveDays(i),0)]}),[22,14,10,14,10,17,14]],
     ['Rejestr checklist',['Pozycja','Powtarzanie','Dział','Okres','Rozpoczęto','Zakończono','Status'],regRows().map(r=>[r.t,CYC[r.c||''],r.d,r.p,dt(r.s),dt(r.e),r.st]),[44,14,14,12,17,17,13]],
     ['LOP',['Punkt','Dział','Odpowiada','Od','Termin','Pilne','Powtarzanie','Przesunięty (razy)','Status','Otwarto','Zamknięto','Notatka'],of('lop').map(i=>[i.title,i.dept,i.owner,i.dfrom||'',i.due,i.prio?'tak':'',R[i.repeat]||'',i.moves||0,st(i),dt(i.created),dt(i.doneAt),i.note]),[48,14,18,12,12,8,13,10,11,17,17,40]],
     ['Personalne',['Pracownik / kandydat','Sprawa','Dział','Odpowiada','Termin','Ważne od','Ważne do','Status','Otwarto','Zamknięto','Notatka'],of('personal').map(i=>[i.title,i.cat,i.dept,i.owner,i.due,i.vfrom||'',i.valid,st(i),dt(i.created),dt(i.doneAt),i.note]),[28,22,14,18,12,12,12,11,17,17,40]]];
@@ -895,7 +949,7 @@ $('sheet').addEventListener('keydown',e=>{if(M&&e.target.id==='m-title'&&e.key==
 // --- maile zbiorcze: jeden mail do osoby z listą jej otwartych zadań ---
 const dPL=x=>x?x.split('-').reverse().slice(0,2).join('.'):'';
 const sentBulk=new Set();
-function bulkGroups(){const g={};items.filter(i=>!i.done&&i.owner&&i.mode!=='personal').forEach(i=>{const k=i.owner.trim().toLowerCase();(g[k]=g[k]||{name:i.owner.trim(),list:[]}).list.push(i)});
+function bulkGroups(){const g={};items.filter(i=>!i.done&&i.owner&&i.mode!=='personal'&&i.mode!=='leave').forEach(i=>{const k=i.owner.trim().toLowerCase();(g[k]=g[k]||{name:i.owner.trim(),list:[]}).list.push(i)});
   return Object.values(g).map(x=>{const p=personBy(x.name),m=x.list.find(i=>i.mail);x.mail=(p&&p.mail)||(m&&m.mail)||contacts()[x.name.toLowerCase()]||'';
     x.list.sort((a,b)=>(late(b)-late(a))||((a.due||'9999')<(b.due||'9999')?-1:1));x.late=x.list.filter(late).length;return x}).sort((a,b)=>b.late-a.late||b.list.length-a.list.length)}
 function bulkMail(x){const lines=['Dzień dobry '+x.name+',','','Twoje otwarte zadania ('+x.list.length+'), stan na '+TODAY.split('-').reverse().join('.')+':',''];
@@ -924,6 +978,7 @@ const STEPS=[
  {s:'#q',t:'Szukaj i sortuj',x:'W LOP i Personalnych wpisz słowo, osobę albo dział – lista od razu się zawęża. Pod spodem „Sortuj: Termin / Dział” – po działach lista jest pogrupowana w kolorach działów.',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'#nav',do:()=>{const v=document.querySelector('#nav [data-v="dzis"]');if(v)v.click()},t:'Pięć widoków',x:'Na dziś – co pali się dzisiaj i co jest po terminie. Kalendarz – wszystko z terminem w siatce miesiąca. Checklista – listy do odhaczania (jednorazowe, codzienne, miesięczne, roczne). LOP – lista otwartych punktów. Personalne – sprawy ludzi: szkolenia, badania, urlopy, z okresem „Ważne od – do”.'},
  {s:'.cal',t:'Kalendarz',x:'Wszystkie zadania z terminem w siatce miesiąca, w kolorach działów. Soboty są niebieskawe, niedziele i święta czerwonawe (z nazwą święta). Okres „Ważne od – do” z Personalnych biegnie paskiem przez kolejne dni. Stuknij dzień – pod spodem lista tego dnia i „+ Dodaj” z gotową datą. ‹ › zmienia miesiąc, „Sortuj: Dział” grupuje listę. „Eksportuj do kalendarza” zapisuje wszystkie otwarte zadania jako plik .ics – iPhone i Outlook dodadzą je do swojego kalendarza. „Kopiuj miesiąc jako tekst” – lista do wklejenia w mail.',do:()=>{shut();const v=document.querySelector('#nav [data-v="cal"]');if(v)v.click()}},
+ {s:'#calLeave',t:'Urlopy',x:'„🌴 Urlop” wpisuje urlop lub nieobecność: osoba, rodzaj, od–do. Wypoczynkowy i na żądanie schodzą z puli osoby (tylko dni robocze, bez świąt); L4, opieka, okolicznościowy, bezpłatny itp. są w kalendarzu, ale puli nie ruszają. Pulę każdej osoby wpisujesz w Ustawieniach, saldo widać w Personalnych i w Excelu.'},
  {s:'#ckIn',t:'Checklista',x:'Wpisz pozycję i Enter. Pod polem wybierasz: Jednorazowa (odhaczasz i znika po „Wyczyść”), Codziennie, Co miesiąc albo Co rok – te wracają same w kolejnym dniu / miesiącu / roku. Każde odhaczenie zapisuje się z datą w rejestrze (Excel). Stuknij tekst – zmienisz treść lub powtarzanie.',do:()=>{shut();const v=document.querySelector('#nav [data-v="checklist"]');if(v)v.click()}},
  {s:'#fab',t:'Nowy punkt',x:'Czerwony plus dodaje zadanie (w LOP i Na dziś). Otwieram formularz…',do:()=>{shut();const v=document.querySelector('#nav [data-v="lop"]');if(v)v.click()}},
  {s:'[data-seg="mode"]',t:'Gdzie trafi',x:'Wybierasz: LOP (zadania z terminem i osobą) albo Personalne (pracownik, sprawa, „Ważne od” i „Ważne do” – w kalendarzu jako zakres). Pozycje do odhaczania dopisujesz w zakładce Checklista.',do:openNew},
@@ -964,7 +1019,7 @@ function tour(){shut();let k=0;const w=document.createElement('div');w.className
 // --- działy i sprawy (edytowalne) ---
 const deptsLive=()=>{const out=[];$('sheet').querySelectorAll('[data-l="depts"] .lrow').forEach(r=>{const i=r.querySelector('input');if(i.hasAttribute('data-new')||r.classList.contains('gone'))return;const v=i.value.trim();if(v&&!out.includes(v))out.push(v)});return out};
 const deptOpts=(list,val)=>'<option value="">— dział —</option>'+list.map(d=>'<option'+(d===val?' selected':'')+'>'+esc(d)+'</option>').join('');
-const pfields=(p,L=DEPTS)=>'<input class="in" data-pn placeholder="Imię i nazwisko" value="'+esc(p.name)+'"><input class="in" data-pm type="email" inputmode="email" autocapitalize="off" placeholder="Mail służbowy" value="'+esc(p.mail)+'"><select class="in" data-pd>'+deptOpts(L,p.dept)+'</select>';
+const pfields=(p,L=DEPTS)=>'<input class="in" data-pn placeholder="Imię i nazwisko" value="'+esc(p.name)+'"><input class="in" data-pm type="email" inputmode="email" autocapitalize="off" placeholder="Mail służbowy" value="'+esc(p.mail)+'"><select class="in" data-pd>'+deptOpts(L,p.dept)+'</select><label class="ppl"><span>Pula urlopu (dni)</span><input class="in" data-pp type="number" inputmode="decimal" min="0" step="0.5" placeholder="np. 26" value="'+(p.pool!=null&&p.pool!==''?esc(p.pool):'')+'"></label>'+(p.name&&p.pool!=null&&p.pool!==''?'<small class="psal">Zostało: <b>'+fmtDays(leftOf(p))+'</b> z '+fmtDays(+p.pool)+(p.poolAt?' · pula wpisana '+esc(dtPL(p.poolAt).slice(0,10)):'')+'</small>':'');
 const prow=(p,L)=>'<div class="prow">'+pfields(p,L)+'<button type="button" class="btn" data-ldel>Usuń</button></div>';
 function syncDeptSelects(old,nw){const list=deptsLive();$('sheet').querySelectorAll('select[data-pd]').forEach(sl=>{let v=sl.value;if(old!=null&&v===old)v=nw;if(!list.includes(v))v='';sl.innerHTML=deptOpts(list,v)})}
 function listsSheet(){const box=(k,title,arr,ph)=>'<label>'+title+'</label><div class="lst" data-l="'+k+'">'+arr.map(x=>
@@ -991,7 +1046,7 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
     const isD=!!b.closest('[data-l="depts"]'),nc=PAL[$('sheet').querySelectorAll('[data-l="depts"] .lrow').length%PAL.length];
     inp.parentNode.insertAdjacentHTML('beforebegin','<div class="lrow"><input class="in" data-orig="" value="'+esc(v)+'">'+(isD?'<input type="color" class="dcol" value="'+nc+'" aria-label="Kolor działu">':'')+'<button type="button" class="btn" data-ldel>Usuń</button></div>');inp.value='';inp.focus();syncDeptSelects()}
   else if(b.hasAttribute('data-padd')){const r=b.parentNode,n=r.querySelector('[data-pn]').value.trim();if(!n){r.querySelector('[data-pn]').focus();return}
-    r.insertAdjacentHTML('beforebegin',prow({name:n,mail:r.querySelector('[data-pm]').value.trim(),dept:r.querySelector('[data-pd]').value},deptsLive()));
+    r.insertAdjacentHTML('beforebegin',prow({name:n,mail:r.querySelector('[data-pm]').value.trim(),dept:r.querySelector('[data-pd]').value,pool:r.querySelector('[data-pp]').value},deptsLive()));r.querySelector('[data-pp]').value='';
     r.querySelector('[data-pn]').value='';r.querySelector('[data-pm]').value='';syncDeptSelects();r.querySelector('[data-pn]').focus()}
   else if(b.hasAttribute('data-ldel')){const r=b.parentNode;if(r.classList.contains('gone')){r.classList.remove('gone');b.textContent='Usuń'}else{r.classList.add('gone');b.textContent='Przywróć'}if(r.closest('[data-l="depts"]'))syncDeptSelects()}
   else if(b.hasAttribute('data-lsave')){const before=JSON.stringify({items,DEPTS,CATS,PEOPLE,APPNAME,DCOL});
@@ -1002,8 +1057,8 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
     const d=apply('depts','dept'),c=apply('cats','cat');DCOL=nd;if(!c.length){snack('Zostaw przynajmniej jedną sprawę',null);return}
     const ppl=[];$('sheet').querySelectorAll('[data-l="people"] .prow').forEach(r=>{if(r.classList.contains('pnew')||r.classList.contains('gone'))return;
       const n=r.querySelector('[data-pn]').value.trim();if(!n||ppl.some(p=>p.name.toLowerCase()===n.toLowerCase()))return;
-      const dp=r.querySelector('[data-pd]').value;ppl.push({name:n,mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:d.includes(dp)?dp:''})});
-    const pnew=$('sheet').querySelector('.pnew [data-pn]');if(pnew&&pnew.value.trim()){const r=pnew.parentNode;ppl.push({name:pnew.value.trim(),mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:r.querySelector('[data-pd]').value})}
+      const dp=r.querySelector('[data-pd]').value;ppl.push(withPool({name:n,mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:d.includes(dp)?dp:''},r))});
+    const pnew=$('sheet').querySelector('.pnew [data-pn]');if(pnew&&pnew.value.trim()){const r=pnew.parentNode;ppl.push(withPool({name:pnew.value.trim(),mail:r.querySelector('[data-pm]').value.trim().toLowerCase(),dept:r.querySelector('[data-pd]').value},r))}
     if(!d.includes(dept))dept='all';DEPTS=d;CATS=c;PEOPLE=ppl;APPNAME=($('l-name').value.trim()||'OnTrack').slice(0,30);saveL();applyName();save();closeSheet();render();
     snack('Zapisano ustawienia',()=>{const o=JSON.parse(before);items=o.items;DEPTS=o.DEPTS;CATS=o.CATS;PEOPLE=o.PEOPLE;APPNAME=o.APPNAME;DCOL=o.DCOL||{};saveL();applyName();save()})}});
 $('sheet').addEventListener('focusin',e=>{const i=e.target;if(i.matches&&i.matches('[data-l="depts"] .lrow input:not([data-new])'))i.dataset.cur=i.value.trim()});
