@@ -209,6 +209,7 @@ nav div{grid-template-columns:repeat(5,1fr)}nav button{font-size:12px}
 .srow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.srow:last-child{border-bottom:0}
 .srow .sn{flex:1;display:flex;flex-direction:column;min-width:0}.srow .sn small{color:var(--mut);font-size:12px}
 .srow .sv{font-size:20px;font-weight:700;text-align:right;display:flex;flex-direction:column;line-height:1.1}.srow .sv small{font-size:11px;font-weight:400;color:var(--mut)}.srow .sv.warn{color:#b8960c}.srow .sv.late{color:var(--brick)}
+.lvlist{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:12px;overflow:hidden}.lvlist li{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.lvlist li:last-child{border-bottom:0}.lvlist li.cur{background:var(--soft)}.lvlist span{flex:1;display:flex;flex-direction:column}.lvlist small{color:var(--mut)}.lvlist .x{border:0;background:var(--soft);border-radius:50%;width:32px;height:32px}
 </style>
 </head>
 <body>
@@ -329,14 +330,18 @@ function leaveDraw(){const d=LV.d,ppl=PEOPLE.slice().sort((a,b)=>(DEPTS.indexOf(
     '<label class="chk"><input type="checkbox" id="lv-half"'+(d.half?' checked':'')+'> Pół dnia</label>'+
     '<p class="lvinfo" id="lvInfo">'+info+'</p>'+
     '<label for="lv-note">Notatka</label><input class="in" id="lv-note" value="'+esc(d.note||'')+'" placeholder="Opcjonalnie">'+
-    '<div class="mbtns"><button type="button" class="btn main" data-lvsave>Zapisz</button>'+(LV.ex?'<button type="button" class="btn red" data-lvdel>Usuń</button>':'')+'</div>'}
+    '<div class="mbtns"><button type="button" class="btn main" data-lvsave>Zapisz</button>'+(LV.ex?'<button type="button" class="btn red" data-lvdel>Usuń</button>':'')+'</div>'+
+    (p?(()=>{const L=leavesOf(p.name).sort((a,b)=>(a.dfrom||a.due)<(b.dfrom||b.due)?1:-1);return L.length?'<h3 style="font-size:16px;margin:18px 0 6px">Wpisane – '+esc(p.name)+'</h3><ul class="lvlist">'+L.map(i=>'<li'+(i.id===LV.ex?' class="cur"':'')+'><span><b>'+esc(LT[i.ltype]?LT[i.ltype].l:'')+'</b><small>'+(i.dfrom&&i.dfrom!==i.due?fmt(i.dfrom)+' – '+fmt(i.due):fmt(i.due))+' · '+fmtDays(leaveDays(i))+' dn.'+(LT[i.ltype]&&LT[i.ltype].p?(p.poolAt&&(i.created||'')<p.poolAt?' · sprzed wpisania puli':' · z puli'):' · poza pulą')+'</small></span><button type="button" class="x" data-lvx="'+esc(i.id)+'" aria-label="Usuń ten wpis">✕</button></li>').join('')+'</ul>':''})():'')}
 function leaveRead(src){const d=LV.d;d.dfrom=$('lv-from').value||d.dfrom;d.due=$('lv-to').value||d.due;if(d.dfrom>d.due){if(src==='lv-to')d.dfrom=d.due;else d.due=d.dfrom}d.half=$('lv-half').checked&&d.dfrom===d.due;d.note=$('lv-note').value.trim()}
 $('sheet').addEventListener('click',e=>{if(!LV)return;const b=e.target.closest('button');if(!b)return;
   if(b.dataset.lvp){leaveRead();LV.d.owner=b.dataset.lvp;leaveDraw();return}
   if(b.dataset.lvt){leaveRead();LV.d.ltype=b.dataset.lvt;leaveDraw();return}
   if(b.hasAttribute('data-lvdel')){const id=LV.ex;LV=null;closeSheet();removeItem(id);return}
+  if(b.dataset.lvx){leaveRead();const id=b.dataset.lvx,it=byId(id);items=items.filter(i=>i.id!==id);save();if(LV.ex===id)LV.ex=null;leaveDraw();render();
+    snack('Usunięto: '+(it?it.title:'wpis')+' – dni wróciły do puli',()=>{if(it){items.push(it);save();render()}});return}
   if(b.hasAttribute('data-lvsave')){leaveRead();const d=LV.d,p=personBy(d.owner);if(!p){snack('Wybierz osobę',null);return}
     const t=LT[d.ltype].l,now=nowISO(),base={mode:'leave',owner:p.name,mail:p.mail||'',dept:p.dept||'',ltype:d.ltype,dfrom:d.dfrom,due:d.due,rng:d.dfrom!==d.due,half:d.half,note:d.note,title:p.name+' – '+t,touched:now};
+    const dup=!LV.ex&&items.find(i=>i.mode==='leave'&&i.owner===base.owner&&i.ltype===base.ltype&&(i.dfrom||i.due)===base.dfrom&&i.due===base.due);if(dup){LV=null;closeSheet();render();snack('Taki urlop już jest wpisany – nie dodałem drugi raz',null);return}
     if(LV.ex){const i=byId(LV.ex);Object.assign(i,base);logIt(i,'Zmieniono urlop')}else items.push({id:uid(),att:0,...base,done:false,doneAt:'',prio:false,repeat:'',cat:'',valid:'',vfrom:'',color:'',created:now,moves:0,log:[{t:now,m:'Wpisano: '+t}]});
     const days=d.half?0.5:workDays(d.dfrom,d.due);LV=null;save();closeSheet();render();
     snack(p.name+': '+t+' – '+fmtDays(days)+' dn. rob.'+(LT[d.ltype].p&&p.pool!==''&&p.pool!=null?' · zostało '+fmtDays(leftOf(p)):''),null)}});
@@ -473,7 +478,7 @@ const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(20)}catch(e){}};
 let snackT=0;
 function snack(msg,undo){$('snackT').textContent=msg;$('snack').hidden=false;clearTimeout(snackT);
   $('snackU').hidden=!undo;$('snackU').onclick=()=>{undo();$('snack').hidden=true;save();render()};snackT=setTimeout(()=>$('snack').hidden=true,5000)}
-function toggleDone(id){const i=byId(id);if(!i)return;const before=JSON.stringify(items);
+function toggleDone(id){const i=byId(id);if(!i)return;if(i.mode==='leave'){leaveSheet(i);return}const before=JSON.stringify(items);
   i.done=!i.done;i.doneAt=i.done?nowISO():'';logIt(i,i.done?'Zamknięto':'Otwarto ponownie');
   if(i.done&&i.repeat){const base=i.due&&diff(i.due)>0?i.due:TODAY;const n={...i,id:uid(),done:false,doneAt:'',due:add(base,i.repeat==='d'?1:7),moves:0,att:0,created:nowISO(),log:[{t:nowISO(),m:'Utworzono (powtarzalne)'}]};items.push(n)}
   buzz();save();render();snack(i.done?'Zamknięto: '+i.title:'Otwarto ponownie',()=>{items=JSON.parse(before)})}
